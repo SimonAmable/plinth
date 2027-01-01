@@ -50,8 +50,16 @@ those tools. Code lives in `src/`, nothing is generated.
 - **The halo is a thing in the scene, not a bloom pass** (`<device>/<screen>~halo` in `compose.ts`): a quad in the display's plane, so
   objects in front hide it and the lens blurs it. Its colour is the picture's own. `HALO` in `rt/raster.ts` and `haloLight` in the kernel are the
   same formula; change both.
-- **A press is drawn into the picture before upload** (`core/ripple.ts`), so both renderers, reflections and cast light agree. The halo reads
-  the same numbers and swells with it.
+  One with "On white" (`haloBody`) paints instead of adding light, and stands behind the device.
+- **Effects are described once, in `core/fx.ts`**: names, ranges, defaults, styles. The editor's controls (`ui/Effects.tsx`), `catalog`, film
+  checks and `set` all read that list. A new effect is an entry there, a field on the document and its drawing code in both renderers.
+- **Press wave, glass panel and melt are drawn into the picture before upload** (`core/screenfx.ts`, three small passes; one big shader
+  did not link on every driver), so both renderers, reflections and cast light agree. The halo reads the wave's numbers and swells with it.
+- **`doc.follow` adds beat, music, pulse or drift on top of keyframes** inside `evalDoc` (`core/follow.ts`). It depends on time only. What was heard
+  is stored in `doc.heard`. `evalDoc(d, t, true)` leaves it out; controls and moves must use that, or they write the swing into the value.
+- **Lens distortion**: a point at share r of the half diagonal shows what a perfect lens has at r(1 + k r²). Studio bends the rays, Realtime
+  draws wider and bows the last pass, `project` and `rayOf` in `compose.ts` do the same for labels and picking.
+- **A move in one shot of a film must not leak into earlier shots**: `compileFilm` holds the old value before it.
 - **Float filtering in Realtime is always on.** `OES_texture_half_float_linear` does not exist in WebGL2; asking for it gave an
   8-bit, blocky glow.
 
@@ -74,7 +82,7 @@ npm run smoke                                                   # every export f
 node bin/plinth.mjs look films/unican/march.json -o out/x.jpg     # the command line uses dist, so build first
 ```
 
-`app.mjs` waits for `plinth.ready`, which the page sets once it has booted. Other step files in `tools/dev/steps`: `rest`,
+`app.mjs` waits for `plinth.ready`, which the page sets once it has booted. Other step files in `tools/dev/steps`: `rest`, `effects` (every effect control),
 `more` (8K stills), `own` (saved moves), `frost` (glass style), `still` (clean editor picture), `exports` (needs `JOBS=`). Templates open at their own best moment (`at`).
 
 Do not edit `src` while a page job runs; hot reload restarts it. Run one graphics job at a time. Two at once make each other miss their deadlines.

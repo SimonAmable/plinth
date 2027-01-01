@@ -1,5 +1,6 @@
 import type { DeviceItem, Doc, Overlay } from './doc'
-import { newDevice, newDoc, newOverlay, newScreen } from './doc'
+import { newDevice, newDoc, newOverlay, newScreen, resolvePath } from './doc'
+import { fxById, fxPath, fxStyle } from './fx'
 import { applyRig } from '../engine/rigs'
 import { SETS } from '../engine/sets'
 import { restY, sizeOf } from './compose'
@@ -84,6 +85,23 @@ const build = (name: string, b: B) => (): Doc => {
   return d
 }
 const P = 'iphone-18-pro'
+/** Put a ready-made effect on, with settings of your own on top. */
+const wear = (d: Doc, id: string, style: string, screen = '', more: Record<string, number | string> = {}) => {
+  const f = fxById(id)!,
+    set = fxStyle(f, style, screen)
+  for (const k in more)
+    set[
+      fxPath(
+        f,
+        f.params.find(p => p.key === k)!,
+        screen
+      )
+    ] = more[k]
+  for (const p in set) {
+    const r = resolvePath(d, p)
+    if (r) r[0][r[1]] = set[p]
+  }
+}
 export const TEMPLATES: Template[] = [
   ...FILMS.map((f): Template => ({
     id: f.id,
@@ -637,6 +655,112 @@ export const TEMPLATES: Template[] = [
             [8.6, 0.13, 'inout'],
             [9.4, 0.1, 'inout'],
             [10.6, 0.5],
+          ],
+        ],
+      ],
+    }),
+  },
+  {
+    id: 'pearl',
+    name: 'Pearl touch',
+    note: 'White phone in daylight, a rainbow edge and a swell of glass',
+    kind: 'Motion',
+    at: 2.3,
+    make: build('Pearl touch', {
+      dur: 8,
+      rig: 'daylight',
+      set: 'none',
+      bg: { kind: 'color', c0: '#eeecea' },
+      shadow: { strength: 0 },
+      cam: { tx: 0, ty: 8.2, tz: 0, az: -22, el: 2, roll: 7, dist: 60, focal: 75, fstop: 5.6 },
+      dev: [dv(P, { screens: { main: newScreen({ demo: 'notice-light', ...NOTICE, glow: 1, pixels: 0 }) } })],
+      then: d => {
+        const at = `dev:${d.devices[0].id}/screens/main`
+        wear(d, 'halo', 'pearl', at)
+        wear(d, 'wave', 'glass', at, { amount: 0 })
+        wear(d, 'lens', 'prime')
+        d.grade.vignette = 0
+      },
+      moves: [
+        ['notify', 1.5, 2.4],
+        ['press', 5, 2.4],
+      ],
+      keys: [
+        [
+          'cam/az',
+          [
+            [0, -26, 'flow'],
+            [4, -6, 'flow'],
+            [8, 20],
+          ],
+        ],
+        [
+          'cam/roll',
+          [
+            [0, 9, 'flow'],
+            [4, 2, 'flow'],
+            [8, -6],
+          ],
+        ],
+        [
+          'cam/dist',
+          [
+            [0, 62, 'flow'],
+            [4, 50, 'flow'],
+            [8, 60],
+          ],
+        ],
+      ],
+    }),
+  },
+  {
+    id: 'draft',
+    name: 'From the drawing',
+    note: 'Ink lines become a phone, colour becomes its screen',
+    kind: 'Motion',
+    at: 1.7,
+    make: build('From the drawing', {
+      dur: 8,
+      rig: 'daylight',
+      set: 'cyc',
+      so: { color: '#e4e0d8' },
+      cam: { ty: 7.6, az: 24, el: 5, focal: 70, fstop: 5.6 },
+      fit: [15, 0.78],
+      ex: 0.1,
+      dev: [dv(P, { color: 1, ry: -14 })],
+      then: d => {
+        const at = `dev:${d.devices[0].id}/screens/main`
+        wear(d, 'blueprint', 'ink', '', { amount: 0 })
+        wear(d, 'melt', 'aura', at, { amount: 0 })
+        wear(d, 'glass', 'drop', at, { amount: 0, w: 0.5, h: 0.23, bend: 0.6, zoom: 0.3 })
+        wear(d, 'lens', 'prime')
+      },
+      moves: [
+        ['reveal', 0.3, 3],
+        ['form', 2.1, 2.6],
+      ],
+      keys: [
+        [
+          'cam/az',
+          [
+            [0, 30, 'flow'],
+            [4, 2, 'flow'],
+            [8, -20],
+          ],
+        ],
+        [
+          'dev:0/screens/main/pane',
+          [
+            [4.7, 0, 'out'],
+            [5.2, 1],
+          ],
+        ],
+        [
+          'dev:0/screens/main/paneY',
+          [
+            [4.7, 0.82, 'flow'],
+            [6.6, 0.25, 'flow'],
+            [8, 0.235],
           ],
         ],
       ],

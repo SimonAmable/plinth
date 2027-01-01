@@ -47,6 +47,8 @@ function pose(m: Move, d: Doc, t: number) {
       lid: wide ? 90 - Number(v.params.open ?? 108) : 0,
       screen: Object.values(v.screens)[0]?.brightness ?? 1,
       scroll: Object.values(v.screens)[0]?.scroll ?? 0,
+      fx: Object.values(v.screens)[0],
+      drawn: e.grade.wire ?? 0,
       lift: (v as any).explode ?? 0,
     })),
   }
@@ -127,7 +129,29 @@ export function Preview({ m, on, back }: { m: Move; on: boolean; back?: boolean 
                       className="absolute inset-x-[3px] top-[7px] block h-20 bg-[repeating-linear-gradient(var(--input)_0_7px,transparent_7px_10px)]"
                       style={{ transform: `translateY(${-b.scroll * 34}px)` }}
                     />
+                    {!!b.fx?.melt && (
+                      <i
+                        className="absolute inset-0 block bg-[linear-gradient(160deg,#ff5a7a,#ffb13d_35%,#6f7bff_70%,#35d6c2)]"
+                        style={{ opacity: b.fx.melt }}
+                      />
+                    )}
+                    {!!b.fx?.touch && (
+                      <i
+                        className="absolute left-1/2 block aspect-square -translate-1/2 rounded-full border-2 border-time"
+                        style={{
+                          top: `${(b.fx.touchY ?? 0.5) * 100}%`,
+                          width: 4 + (b.fx.wave ?? 0) * 90,
+                          opacity: Math.min(1, b.fx.touch),
+                        }}
+                      />
+                    )}
                   </i>
+                  {b.drawn > 0 && (
+                    <i
+                      className="absolute inset-0 block rounded-[5px] border border-foreground bg-background bg-[linear-gradient(var(--input)_1px,transparent_1px),linear-gradient(90deg,var(--input)_1px,transparent_1px)] bg-size-[5px_5px]"
+                      style={{ clipPath: `inset(0 0 ${(1 - b.drawn) * 100}% 0)` }}
+                    />
+                  )}
                   {m.for === 'light' && (
                     <i
                       className="absolute inset-0 block"

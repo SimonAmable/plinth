@@ -6,6 +6,7 @@ import codemodeDts from './codemode.d.ts?raw'
 import { compileFilm, findMedia, FilmError, type Film } from './film'
 import { review } from './review'
 import { app, openDoc, toast, useApp } from '../core/store'
+import { listen } from '../core/follow'
 import type { Clip } from '../core/doc'
 
 export interface CodePreset {
@@ -223,12 +224,17 @@ export async function runBrowserCode(code: string, { autoplay = true } = {}): Pr
     }
   }
 
+  const ready = async (d: ReturnType<typeof compileFilm>) => {
+    const s = await listen(d)
+    if (s && !logs.includes(s)) logs.push(s)
+  }
   const compileAndOpen = async (obj: Film, autoFix: boolean, maxFixPasses: number): Promise<BrowserExecResult> => {
     let cur = obj
     const allFixes: string[] = []
     let doc = compileFilm(cur, s => findMedia(s))
     carryScreens(doc)
     if (curDoc.shots && curDoc.name === doc.name) doc.id = curDoc.id
+    await ready(doc)
     await openDoc(doc, true)
     let checks = await review(doc)
     if (autoFix && cur.shots?.length) {
@@ -241,6 +247,7 @@ export async function runBrowserCode(code: string, { autoplay = true } = {}): Pr
         doc = compileFilm(cur, s => findMedia(s))
         carryScreens(doc)
         if (curDoc.shots && curDoc.name === doc.name) doc.id = curDoc.id
+        await ready(doc)
         await openDoc(doc, true)
         checks = await review(doc)
       }
@@ -293,7 +300,10 @@ export async function runBrowserCode(code: string, { autoplay = true } = {}): Pr
   }
 
   // Be forgiving: if user returned a FilmBuilder or plain film object without calling plinth.load(), load it automatically
-  if (!loaded && (returned instanceof FilmBuilder || (returned && typeof returned === 'object' && 'shots' in returned))) {
+  if (
+    !loaded &&
+    (returned instanceof FilmBuilder || (returned && typeof returned === 'object' && 'shots' in returned))
+  ) {
     const obj = (returned instanceof FilmBuilder ? returned.build() : returned) as Film
     await compileAndOpen(obj, true, 2)
   }

@@ -1,6 +1,8 @@
 import type { Ease } from './ease'
 import type { Grade } from '../engine/types'
 import { defaultGrade } from '../engine/types'
+import { FX, fxDefault } from './fx'
+import { following, type Follow, type Heard } from './follow'
 /** The whole project is one JSON document. Animated values live in tracks keyed "target/prop"; everything else is a plain field. */
 export interface Key {
   t: number
@@ -42,6 +44,9 @@ export interface ScreenItem {
   /** turns the colour next to the edge, in degrees: up takes pink to violet and blue to teal, most on the left */ haloHue?: number
   haloColor?: string
   /** how much of `haloColor` replaces the picture's own colours */ haloMix?: number
+  /** own colour on the right; left out, the same as `haloColor` */ haloColor2?: string
+  haloRainbow?: number
+  /** 0 adds light, 1 paints over what is behind, so it shows on white */ haloBody?: number
   /** strength of a press on the display, 0 off */ touch?: number
   /** how far its wave has run, as a share of the display's height */ wave?: number
   /** middle and size of the pressed box, 0 to 1 from the top left */ touchX?: number
@@ -49,7 +54,28 @@ export interface ScreenItem {
   touchW?: number
   touchH?: number
   touchLight?: number
-  /** what an empty phone shows */ demo?: 'lock' | 'notice'
+  /** 0 a wave of light, 1 a swell of clear glass */ waveGlass?: number
+  waveRings?: number
+  waveWidth?: number
+  /** a piece of liquid glass over the picture, 0 gone. Place and size are shares of the display */ pane?: number
+  paneX?: number
+  paneY?: number
+  paneW?: number
+  paneH?: number
+  paneRound?: number
+  paneBend?: number
+  paneZoom?: number
+  paneFrost?: number
+  paneTint?: number
+  paneColor?: string
+  paneSplit?: number
+  paneShine?: number
+  /** the picture turned into flowing light, 0 off */ melt?: number
+  meltSize?: number
+  meltFlow?: number
+  meltVivid?: number
+  meltKeep?: number
+  /** what an empty phone shows */ demo?: 'lock' | 'notice' | 'notice-light'
   title?: string
   note?: string
 }
@@ -157,6 +183,10 @@ export interface Overlay {
   attach?: string
   /** x is the left or right edge of the words, following `align`, instead of their middle */ edgeX?: boolean
   /** start and end are hard cuts even in the middle of a move */ edge?: boolean
+  /** shader material applied to flat 2D text (`none` or omitted = plain fill) */ material?: string
+  /** animation speed multiplier for text shader material */ matSpeed?: number
+  /** depth / bevel / refraction strength for text shader material */ matDepth?: number
+  /** optional secondary accent colour for dual-tone text shader materials */ matColor2?: string
 }
 export interface LightItem {
   id: string
@@ -214,6 +244,9 @@ export interface Doc {
     /** operator's hands: 0 is a tripod, 1 is shoulder mounted */ hand?: number
     handRate?: number
     /** lens breathing: framing shifts a little as focus is pulled */ breathe?: number
+    /** bows straight lines outwards, as wide lenses do; below 0 inwards */ distort?: number
+    /** sharpness lost towards the corners */ edges?: number
+    /** how far blur spots squash towards the corners */ catEye?: number
   }
   devices: DeviceItem[]
   overlays: Overlay[]
@@ -259,6 +292,8 @@ export interface Doc {
     fadeOut: number
   }[]
   tracks: Tracks
+  /** values that move by themselves, on top of their keyframes */ follow?: Follow[]
+  /** what was heard in the sound, for the ones that follow it */ heard?: Heard
   /** Named cuts, for the timeline and for agents. The keyframes hold the actual motion. */ shots?: {
     id: string
     name: string
@@ -339,6 +374,8 @@ export const newOverlay = (kind: Overlay['kind'], o: Partial<Overlay> = {}): Ove
   z: 0,
   rx: 0,
   ry: 0,
+  matSpeed: 1,
+  matDepth: 1,
   ...o,
 })
 export const newLight = (o: Partial<LightItem> = {}): LightItem => ({
@@ -450,25 +487,14 @@ export function resolvePath(d: any, path: string): [any, string] | null {
   }
   return [o, rest[rest.length - 1]]
 }
-/** What optional values stand for while a document leaves them out. */
-const UNSET: Record<string, number | string> = {
-  halo: 0,
-  haloSize: 1.2,
-  haloHue: 24,
-  haloColor: '#b06bff',
-  haloMix: 0,
-  touch: 0,
-  wave: 0,
-  touchX: 0.5,
-  touchY: 0.5,
-  touchW: 0,
-  touchH: 0,
-  touchLight: 1,
-  wire: 0,
-}
 export const getProp = (d: Doc, path: string): number | string => {
   const r = resolvePath(d, path)
-  return r ? (r[0][r[1]] ?? UNSET[r[1]]) : 0
+  return r
+    ? (r[0][r[1]] ??
+        (r[1] === 'haloColor2' ? r[0].haloColor : undefined) ??
+        (r[1] === 'matSpeed' || r[1] === 'matDepth' ? 1 : undefined) ??
+        fxDefault(path)!)
+    : 0
 }
 const hx = (s: string) => {
   const n = parseInt(s.slice(1), 16)
@@ -532,9 +558,10 @@ export function sampleTrack(k: Key[], t: number): number | string {
     ? a.v + ((b.v as number) - a.v) * u
     : mixHex(a.v, b.v as string, Math.min(1, Math.max(0, u)))
 }
-/** Document with every track applied at time t. Only touched branches are cloned. */
-export function evalDoc(d: Doc, t: number): Doc {
-  if (!Object.keys(d.tracks).length && !d.cam.hand) return d
+/** Document with every track applied at time t, then everything that follows something. Only touched branches are cloned. `still` leaves the followers out: what a person set, not what it does by itself. */
+export function evalDoc(d: Doc, t: number, still = false): Doc {
+  const fs = still ? [] : (d.follow ?? [])
+  if (!Object.keys(d.tracks).length && !d.cam.hand && !fs.length) return d
   const o: Doc = {
     ...d,
     cam: { ...d.cam },
@@ -556,6 +583,11 @@ export function evalDoc(d: Doc, t: number): Doc {
     if (!k.length) continue
     const r = resolvePath(o, p)
     if (r) r[0][r[1]] = sampleTrack(k, t)
+  }
+  for (const f of fs) {
+    const r = resolvePath(o, f.path),
+      v = r && (r[0][r[1]] ?? fxDefault(f.path))
+    if (r && typeof v === 'number') r[0][r[1]] = following(f, v, t, d.heard)
   }
   if (o.cam.hand) handheld(o.cam, t)
   return o
@@ -583,6 +615,11 @@ function handheld(c: Doc['cam'], t: number) {
 }
 export const targetOf = (path: string) => path.split('/')[0]
 export const PROP_NAMES: Record<string, string> = {
+  ...Object.fromEntries(
+    FX.flatMap(f =>
+      f.params.map(p => [p.path.split('/').pop()!, p.key === f.main ? p.label : `${f.name}: ${p.label.toLowerCase()}`])
+    )
+  ),
   tx: 'Aim across',
   ty: 'Aim up',
   tz: 'Aim depth',
@@ -616,13 +653,6 @@ export const PROP_NAMES: Record<string, string> = {
   scroll: 'Scroll',
   brightness: 'Brightness',
   glow: 'Spill',
-  halo: 'Halo',
-  haloSize: 'Halo reach',
-  haloHue: 'Halo hue',
-  haloMix: 'Halo tint',
-  touch: 'Press',
-  wave: 'Wave',
-  wire: 'Wireframe',
   opacity: 'Opacity',
   rot: 'Rotation',
   power: 'Power',
@@ -642,4 +672,7 @@ export const PROP_NAMES: Record<string, string> = {
   w: 'Width',
   h: 'Height',
   d: 'Depth',
+  matSpeed: 'Material speed',
+  matDepth: 'Material depth',
+  matColor2: 'Material accent',
 }

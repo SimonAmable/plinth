@@ -142,9 +142,9 @@ export class PathTracer {
 
   constructor(dev: GPUDevice) {
     this.dev = dev
-    this.ubo = dev.createBuffer({ size: 256, usage: sub.UNIFORM | sub.COPY_DST })
+    this.ubo = dev.createBuffer({ size: 272, usage: sub.UNIFORM | sub.COPY_DST })
     this.compU = dev.createBuffer({ size: 256, usage: sub.UNIFORM | sub.COPY_DST })
-    this.finU = dev.createBuffer({ size: 64, usage: sub.UNIFORM | sub.COPY_DST })
+    this.finU = dev.createBuffer({ size: 80, usage: sub.UNIFORM | sub.COPY_DST })
     this.resU = dev.createBuffer({ size: 16, usage: sub.UNIFORM | sub.COPY_DST })
     this.tempU = dev.createBuffer({ size: 160, usage: sub.UNIFORM | sub.COPY_DST })
     this.samp = dev.createSampler({
@@ -655,7 +655,7 @@ export class PathTracer {
       s = this.scene!,
       { w, h } = this.size
     this.binds()
-    const f = new Float32Array(64),
+    const f = new Float32Array(68),
       u = new Uint32Array(f.buffer)
     f.set([...c.pos, Math.tan(c.fovY / 2)], 0)
     f.set([...c.x, this.full.w / this.full.h], 4)
@@ -668,8 +668,9 @@ export class PathTracer {
     f.set([Math.cos(s.env.rotation), Math.sin(s.env.rotation), s.env.gain, s.env.visible ? 1 : 0], 32)
     f.set([0.8, 0.8, 0.8, this.clamp], 36)
     u.set([this.envSize[0], this.envSize[1], this.blasFloats / 16, 0], 40)
-    f.set([c.anamorph, c.catEye, 0, 0], 44)
-    f[51] = c.wire ? 1 : 0
+    f.set([c.anamorph, c.catEye, c.distort ?? 0, c.wire ? 1 : 0], 44)
+    if (c.wire)
+      f.set([...c.wire.axis, c.wire.front, ...c.wire.line, c.wire.soft, ...c.wire.fill, 0, ...c.wire.lit, 0], 48)
     const rows = Math.max(8, Math.floor(tile / w / 8) * 8)
     for (let y = 0; y < h; y += rows) {
       u[22] = 0
@@ -743,6 +744,7 @@ export class PathTracer {
       f.set([...pc.y, pc.shift[0]], 28)
       f.set([...pc.z, pc.shift[1]], 32)
     }
+    f.set([cam.distort ?? 0, pc?.distort ?? 0], 36)
     this.dev.queue.writeBuffer(this.tempU, 0, f as any)
     const e = this.dev.createCommandEncoder(),
       p = e.beginComputePass()
@@ -956,7 +958,7 @@ export class PathTracer {
         )
       for (let i = N - 1; i > 0; i--) pass(this.upPipe, this.bloomT[i], this.bloomT[i - 1], N + i, [0, 0, 0, 1], 'load')
     }
-    const f = new Float32Array(16),
+    const f = new Float32Array(20),
       u = new Uint32Array(f.buffer)
     f.set([target.width, target.height])
     u[2] = TONES.indexOf(g.tone)
@@ -975,6 +977,7 @@ export class PathTracer {
         g.halation * 0.28,
         g.lift,
         streak,
+        this.cam?.edges ?? 0,
       ],
       3
     )
@@ -1050,12 +1053,12 @@ function packMat(m: Material, f: Float32Array, u: Uint32Array, i: Int32Array, o:
   const s = m.screen,
     H = m.halo
   if (H) {
-    f.set([...H.color, H.mix, H.hue, H.reach, H.b, 0, 0, 0, 0, 0], o)
+    f.set([...H.color, H.mix, H.hue, H.reach, H.b, H.rainbow, 0, 0, 0, H.body], o)
     u[o + 12] = KIND.halo
     u[o + 13] = 0
     f.set([1, 0, 0, 0, 0], o + 14)
     i[o + 19] = H.slot
-    f.set([0, 0, 0, 1.5], o + 20)
+    f.set([...H.color2, 1.5], o + 20)
     const w = H.wave
     f.set([H.hw, H.hh, H.r, H.size, w.x, w.y, w.hw, w.hh, w.front, w.width, w.amp, H.power], o + 24)
     return

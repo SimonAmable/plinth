@@ -22,7 +22,7 @@ export const TOOLS = [
     where: 'node',
     title: 'Run Plinth Code Mode script',
     description:
-      'Preferred agent-native entry point (Cloudflare Code Mode pattern). Run async JavaScript inside a sandbox with the typed `plinth` SDK (`plinth.film`, `plinth.beats`, `.manifesto`, `.macroOptics`, `.macroKeyboard`, `.macroCrown`, `.macroGlass`, `.speedRampOneTake`, `.endCard`, `plinth.load(..., { autoFix: true })`, `plinth.still`, `plinth.look`, `plinth.render`). Compose multi-shot films, auto-fix framing warnings, and inspect contact sheets in ONE tool call. Call `guide({ topic: "codemode" })` for the full TypeScript signature.',
+      'Preferred agent-native entry point (Cloudflare Code Mode pattern). Run async JavaScript inside a sandbox with the typed `plinth` SDK (`plinth.film`, `plinth.beats`, `.manifesto`, `.macroOptics`, `.macroKeyboard`, `.macroCrown`, `.macroGlass`, `.speedRampOneTake`, `.effect`, `.lens`, `.follow`, `.endCard`, `plinth.load(..., { autoFix: true })`, `plinth.still`, `plinth.look`, `plinth.render`). Compose multi-shot films, auto-fix framing warnings, and inspect contact sheets in ONE tool call. Call `guide({ topic: "codemode" })` for the full TypeScript signature.',
     input: O(
       {
         code: S('Async JavaScript body using the injected `plinth` SDK. Return any JSON-serializable summary.'),
@@ -39,7 +39,9 @@ export const TOOLS = [
     description:
       'How to make a film with Plinth: Code Mode (`codemode`), the film format, how to write a screen in HTML or React, camera and light grammar, and the review routine. Read `codemode` first for the fastest workflow.',
     input: O({
-      topic: S('Leave out for the overview', { enum: ['codemode', 'film', 'screens', 'camera', 'light', 'review'] }),
+      topic: S('Leave out for the overview', {
+        enum: ['codemode', 'film', 'screens', 'camera', 'light', 'effects', 'review'],
+      }),
     }),
   },
   {
@@ -47,7 +49,7 @@ export const TOOLS = [
     title: 'List what is available',
     read: true,
     description:
-      'Every device with its finishes, set, light, look, font, ease, title animation and template that a film can name.',
+      'Every device with its finishes, every effect with its styles, settings and ranges, and every set, light, look, font, ease, title animation and template that a film can name.',
     input: O({}),
   },
   {
@@ -133,8 +135,19 @@ export const TOOLS = [
     name: 'set',
     title: 'Change the project',
     description:
-      'Change properties by path, as one undo step. `values` sets plain values, `keys` replaces the keyframes of a property with [time, value, ease] entries. Paths come from `get`.',
+      'Change the open project, as one undo step. `effects` switches looks on by name and style, with any setting held or keyframed: names, styles and ranges are in `catalog`. `follow` makes settings move with the beat, the loudness, a pulse or a drift. `values` sets any property by path, `keys` replaces its keyframes with [time, value, ease] entries; paths come from `get`, and effect settings can also be written as "phone.halo.amount".',
     input: O({
+      effects: {
+        type: 'object',
+        description:
+          '{ "phone.halo": "neon", "lens": { "style": "prime", "distort": 0.05 }, "phone.glass": { "style": "clear", "y": [[0, -0.2, "settle"], [1.2, 0.2]] } }',
+      },
+      follow: {
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'Replaces the whole list; [] stops everything. [{ "what": "phone.halo.amount", "by": "beat", "amount": 0.6, "every": 2 }]. by: beat, music, pulse, drift. Optional: rate, every, fall, from, to',
+      },
       values: { type: 'object', description: '{ "dev:laptop/ry": 20, "grade/bloom": 0.3 }' },
       keys: { type: 'object', description: '{ "cam/dist": [[0, 40, "flow"], [2, 30]] }' },
       note: S('Shown to the person watching'),

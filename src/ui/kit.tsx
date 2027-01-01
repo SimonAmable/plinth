@@ -38,7 +38,7 @@ export const nowDoc = () => {
   if (doc !== lastDoc || time !== lastT) {
     lastDoc = doc
     lastT = time
-    lastE = evalDoc(doc, time)
+    lastE = evalDoc(doc, time, true)
   }
   return lastE
 }

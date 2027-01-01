@@ -19,7 +19,7 @@ app.rotato.app and edit.rotato.app (signed in), and hands-on use of app.mockrock
 | 9 | Custom 3D model import | yes | verified, GLB. A mesh named "screen" becomes a live display |
 | 10 | Timeline: camera, per device, per property timing, easing | yes | verified, every animatable value has its own track and curve |
 | 11 | Jump cuts, holds, snapping, copy/save/load keyframes | yes | verified: hold ease for cuts, snapping, copy and paste, save as a reusable move |
-| 12 | Animation presets and templates (50+) | yes | 47 moves, each a block to stretch, reverse and strengthen, and 23 templates |
+| 12 | Animation presets and templates (50+) | yes | 53 moves, each a block to stretch, reverse and strengthen, and 31 templates |
 | 13 | Screen clips: several media in sequence, trim, scroll a tall image | yes | verified, plus transitions between clips |
 | 13b | Live code on a display (HTML, React, Tailwind) | no | verified, in Chrome |
 | 14 | Desktop and browser chrome around the screen content | yes | verified, browser and desktop window |

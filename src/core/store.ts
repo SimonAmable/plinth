@@ -213,7 +213,7 @@ export const setProps = (ps: Record<string, number | string>, label: string) =>
   edit(d => {
     for (const p in ps) applyProp(d, p, ps[p])
   }, label)
-export const valueNow = (path: string) => getProp(evalDoc(app().doc, app().time), path)
+export const valueNow = (path: string) => getProp(evalDoc(app().doc, app().time, true), path)
 export function toggleKey(path: string) {
   const s = app(),
     t = snapTime(s.time),
@@ -433,7 +433,7 @@ export function addOverlay(kind: Overlay['kind'], o: Partial<Overlay> = {}) {
       n.y = 0.3
     }
     if (kind === 'text3d' && !o.attach) {
-      const c = evalDoc(d, app().time).cam,
+      const c = evalDoc(d, app().time, true).cam,
         a = (c.az * Math.PI) / 180,
         wide = d.w / d.h > 1.2,
         off = wide && at ? Math.max(5, (Math.abs(at.x - 0.5) * 2 * c.dist * 18) / c.focal) * Math.sign(at.x - 0.5) : 0

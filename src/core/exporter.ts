@@ -17,6 +17,7 @@ import { app, useApp } from './store'
 import { schedule, soundtrack, stage } from './stage'
 import { aborted, shootRealtime, shootStudio } from './frame'
 import { drawOverlays } from './overlays'
+import { prepareTextMaterials } from './textmat'
 import { evalDoc, type Doc } from './doc'
 import { ensureFont } from '../fonts'
 import { library } from './media'
@@ -98,6 +99,7 @@ export class Shooter {
       useStudio = eng === 'studio' && !!S.pt
     const evald = evalDoc(d, t)
     await S.screens.update(evald, t, true, useStudio ? S.pt! : S.rt)
+    await prepareTextMaterials(evald, j.w, j.h)
     const isVid = j.kind === 'video',
       shutter = isVid && j.blur ? d.motionBlur / j.fps : 0,
       stepDt = 1 / Math.max(1, j.fps),
@@ -148,7 +150,7 @@ export class Shooter {
     g.clearRect(0, 0, j.w, j.h)
     g.drawImage(src, 0, 0)
     if (evald.overlays.some(ov => !ov.hidden && ov.kind !== 'text3d' && !ov.behind && ov.start <= t && ov.end >= t))
-      drawOverlays(g, evald, f, t, j.w, j.h, false)
+      drawOverlays(g, evald, f, t, j.w, j.h, false, this.out)
     return this.out
   }
 }

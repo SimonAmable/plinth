@@ -4,8 +4,8 @@ import { library, readyPictures, type Drawable } from './media'
 import { DECAL_SLOT, deviceById, keyboardDecal, screensOf } from '../engine/devices/library'
 import { KEYS } from '../engine/devices/computers'
 import { desktop, drawDemo, drawNotice } from './demo'
-import { models, rippleOf } from './compose'
-import { ripple } from './ripple'
+import { models } from './compose'
+import { drawScreenFx, screenFxOf } from './screenfx'
 /** Turns clips, chrome and fills into the pixels on each display, and only re-uploads what changed. */
 export interface ScreenTarget {
   setScreen(slot: number, src: OffscreenCanvas | null): void
@@ -156,9 +156,9 @@ export class Screens {
           }
         }
         const c = this.canv[slot],
-          wet = !s.layer && it && (it.touch ?? 0) > 0.002,
-          R = wet ? rippleOf(it, rectOf(s.dev, s.id).w, rectOf(s.dev, s.id).h) : null,
-          sigR = R ? sig + '~' + Object.values(R).map(v => v.toFixed(4)) + (it!.touchLight ?? 1).toFixed(3) : sig
+          R = !s.layer && it ? rectOf(s.dev, s.id) : null,
+          F = R && screenFxOf(it, R.w, R.h, t, s.land),
+          sigR = F ? sig + '~' + JSON.stringify(F, (_, v) => (typeof v === 'number' ? +v.toFixed(4) : v)) : sig
         if (sigR !== this.wet[slot]) {
           this.wet[slot] = sigR
           ch = true
@@ -169,8 +169,7 @@ export class Screens {
             if (!ts) this.targetSig.set(q, (ts = []))
             if (ts[slot] !== sigR) {
               ts[slot] = sigR
-              const r = R && rectOf(s.dev, s.id)
-              q.setScreen(slot, R && r ? ripple(c, R, r.w / 2, r.h / 2, it!.touchLight ?? 1) : c)
+              q.setScreen(slot, F ? drawScreenFx(c, F) : c)
             }
           }
       }
@@ -249,8 +248,9 @@ function drawScreen(
   dev: DeviceItem
 ) {
   if (!it || (!act.length && it.chrome === 'none')) {
-    if (it?.demo === 'notice' && H > W) {
-      drawNotice(g, W, H, it.title ?? 'Notification', it.note ?? 'Your film is ready')
+    if (it?.demo?.startsWith('notice') && H > W) {
+      const pale = it.demo === 'notice-light'
+      drawNotice(g, W, H, it.title ?? 'Notification', it.note ?? 'Your film is ready', pale)
       statusBar(g, W, H, false)
     } else drawDemo(g, W, H, dev.def, it?.scroll ?? 0)
     return

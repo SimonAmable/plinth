@@ -14,6 +14,19 @@ declare namespace plinth {
     at(barIndex: number, beatOffset?: number): number
   }
 
+  type EffectValue = number | string | (number | string)[] | [seconds: number, value: number | string, ease?: string][]
+  type EffectSpec = string | ({ style?: string } & Record<string, EffectValue>)
+  interface Follow {
+    what: string
+    by: 'beat' | 'music' | 'pulse' | 'drift'
+    amount: number
+    rate?: number
+    every?: number
+    fall?: number
+    from?: number
+    to?: number
+  }
+
   interface FilmBuilder {
     look(system: LookSystem): this
     shutter(amount?: number): this
@@ -23,7 +36,19 @@ declare namespace plinth {
     prop(
       id: string,
       opts?: {
-        shape?: 'cube' | 'sphere' | 'cylinder' | 'cone' | 'pyramid' | 'torus' | 'capsule' | 'panel' | 'arrow' | 'star' | 'heart' | 'triangle'
+        shape?:
+          | 'cube'
+          | 'sphere'
+          | 'cylinder'
+          | 'cone'
+          | 'pyramid'
+          | 'torus'
+          | 'capsule'
+          | 'panel'
+          | 'arrow'
+          | 'star'
+          | 'heart'
+          | 'triangle'
         material?: 'chrome' | 'satin' | 'clay' | 'glass' | 'glow' | 'gloss'
         color?: string
         size?: number
@@ -40,6 +65,20 @@ declare namespace plinth {
     ): this
     sound(src: string, opts?: { at?: number; trim?: number; gain?: number }): this
     shot(name: string, spec: Record<string, unknown>): this
+    /**
+     * Switch an effect on: effect('phone.halo', 'neon'), effect('blueprint', { style: 'ink', amount: [1, 0] }, { shot: 'Reveal' }).
+     * A number holds, a list spreads over the shot, [[seconds, value, ease], …] are exact keys. Names and ranges: catalog().
+     */
+    effect(what: string, spec: EffectSpec, opts?: { shot?: string | number }): this
+    /** Camera glass for the whole film or one shot. Small faults make it look filmed. */
+    lens(spec?: 'none' | 'prime' | 'wide' | 'vintage' | 'action' | EffectSpec, opts?: { shot?: string | number }): this
+    /** Let a setting move by itself, on top of its keys: follow('phone.halo.amount', 'beat', 0.6, { every: 2 }). */
+    follow(
+      what: string,
+      by: 'beat' | 'music' | 'pulse' | 'drift',
+      amount: number,
+      opts?: { rate?: number; every?: number; fall?: number; from?: number; to?: number }
+    ): this
     /** Depth-layered behind-device manifesto headlines + closing punchline. */
     manifesto(opts?: {
       name?: string
@@ -119,11 +158,15 @@ declare namespace plinth {
   ): Promise<{ out: string }>
   function review(): Promise<string[]>
   function catalog(): Promise<string>
-  function guide(topic?: 'film' | 'screens' | 'camera' | 'light' | 'review' | 'codemode'): Promise<string>
+  function guide(topic?: 'film' | 'screens' | 'camera' | 'light' | 'effects' | 'review' | 'codemode'): Promise<string>
   function get(path?: string, time?: number): Promise<unknown>
   function set(args: {
     values?: Record<string, unknown>
     keys?: Record<string, unknown>
+    /** { 'phone.halo': 'neon', lens: { style: 'wide', distort: [[0, 0.02], [2, 0.1]] } } */
+    effects?: Record<string, EffectSpec>
+    /** replaces everything that follows; [] stops it */
+    follow?: Follow[]
     note?: string
   }): Promise<unknown>
   function useTemplate(id: string): Promise<unknown>

@@ -8,10 +8,9 @@ import type {
   LightDef,
   Material,
   RenderScene,
-  Ripple,
   V3,
 } from '../engine/types'
-import { ALL, CAM, REFL, srgb } from '../engine/types'
+import { ALL, CAM, DRAWN, REFL, srgb } from '../engine/types'
 import { deviceById, deviceMeshes, defaultParams, screensOf, slotMaterials } from '../engine/devices/library'
 import { mul, RX, RY, RZ, S, T, type M4 } from '../engine/geom/cad'
 import { gradientEnv, blackCards, orbitCamera, softbox } from '../engine/studio'
@@ -21,6 +20,7 @@ import { buildSet } from '../engine/sets'
 import { text3d } from '../engine/text3d'
 import { library } from './media'
 import { slotKey } from './screens'
+import { rippleOf } from './screenfx'
 
 export interface Frame {
   scene: RenderScene
@@ -44,16 +44,6 @@ export interface Panel {
 /** World position of a point on a display, 0 to 1 from its top left. */
 export const onPanel = (p: Panel, u: number, v: number): V3 =>
   apply(p.M, [p.rect.cx + (u - 0.5) * p.rect.w, p.rect.cy + (0.5 - v) * p.rect.h, p.lift])
-/** The press on a display, in centimetres from its centre. */
-export const rippleOf = (it: ScreenItem, w: number, h: number): Ripple => ({
-  x: ((it.touchX ?? 0.5) - 0.5) * w,
-  y: (0.5 - (it.touchY ?? 0.5)) * h,
-  hw: ((it.touchW ?? 0) * w) / 2,
-  hh: ((it.touchH ?? 0) * h) / 2,
-  front: (it.wave ?? 0) * h,
-  width: 0.1 * Math.min(w, h),
-  amp: Math.min(1.5, Math.max(0, it.touch ?? 0)),
-})
 export interface Model {
   mesh: MeshData
   mats: Record<string, Material>
@@ -101,6 +91,12 @@ export function subject(d: Doc): { r: number; c: V3 } {
   }
 }
 
+const bounds = new WeakMap<MeshData, ArrayLike<number>>()
+const boundsOf = (m: MeshData) => {
+  let b = bounds.get(m)
+  if (!b) bounds.set(m, (b = meshBounds(m) as ArrayLike<number>))
+  return b
+}
 const sup = new WeakMap<MeshData, Float32Array>()
 function support(m: MeshData) {
   let s = sup.get(m)
@@ -350,12 +346,25 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
               mix: it.haloMix ?? 0,
               reach,
               b: Math.min(1.6, it.brightness),
-              wave: rippleOf(it, R.w, R.h),
+              wave: rippleOf(it, R.w, R.h, !!v.landscape),
+              color2: srgb(it.haloColor2 ?? it.haloColor ?? '#b06bff'),
+              rainbow: it.haloRainbow ?? 0,
+              body: it.haloBody ?? 0,
             },
           }
         inst.push({
           mesh: quad(Math.ceil(R.w) + reach * 2, Math.ceil(R.h) + reach * 2),
-          matrix: new Float32Array(mul(M, T(R.cx, R.cy, panelLift(ms[n]) + 0.03))),
+          // light stands in front of the display; one that paints stands behind the device and frames it
+          matrix: new Float32Array(
+            mul(
+              M,
+              T(
+                R.cx,
+                R.cy,
+                panelLift(ms[n]) + 0.03 - (it.haloBody ?? 0) * (n === 'body' ? Math.min(2, def.size[2]) + 0.1 : 0.6)
+              )
+            )
+          ),
           flags: CAM | REFL,
           id: slotKey(v.id, q.id) + '~halo',
           materials: [m],
@@ -441,6 +450,7 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
     ids.push(o.id)
     world.set(o.id, M)
   }
+  const cast = inst.length
   const hm = d.cam.on ? world.get(d.cam.on) : undefined,
     waz = hm ? ((d.cam.az + Math.atan2(hm[8], hm[10]) / D + 540) % 360) - 180 : d.cam.az,
     over = Math.max(0, Math.abs(waz) - 28),
@@ -525,6 +535,7 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
       shift: [k.sx, k.sy] as [number, number],
       blades: k.blades,
       anamorph: k.anamorph,
+      catEye: k.catEye,
     },
     cam = orbitCamera({ target: held ? o0 : tgt, az: k.az, el: k.el, ...lens, focus: held ? o0 : spot }, aspect)
   if (held) {
@@ -546,7 +557,44 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
     cam.focus = Math.abs(q[0] * cam.z[0] + q[1] * cam.z[1] + q[2] * cam.z[2])
   }
   cam.focus = Math.max(0.6, cam.focus - k.focus)
-  cam.wire = (d.grade.wire ?? 0) > 0.5
+  cam.distort = Math.min(0.8, Math.max(-0.3, k.distort ?? 0))
+  cam.edges = Math.min(1, Math.max(0, k.edges ?? 0))
+  const drawn = d.grade.wire ?? 0
+  if (drawn > 0.001) {
+    const own = inst.slice(0, cast).filter(i => i.materials[0].kind !== 'halo'),
+      up = d.devices.find(v => !v.hidden && world.has(v.id)),
+      M = up && world.get(up.id)!,
+      o = up && up.landscape && !standing(up) ? 0 : 4,
+      l = M ? Math.hypot(M[o], M[o + 1], M[o + 2]) || 1 : 1,
+      axis: V3 = M ? [M[o] / l, M[o + 1] / l, M[o + 2] / l] : [0, 1, 0]
+    let lo = 1e9,
+      hi = -1e9
+    for (const i of own) {
+      i.flags |= DRAWN
+      const b = boundsOf(i.mesh)
+      for (let c = 0; c < 8; c++) {
+        const p = apply(i.matrix, [b[c & 1 ? 3 : 0], b[c & 2 ? 4 : 1], b[c & 4 ? 5 : 2]]),
+          q = p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2]
+        lo = Math.min(lo, q)
+        hi = Math.max(hi, q)
+      }
+    }
+    const soft = Math.max(0.04, (hi - lo) * 0.014),
+      part = drawn < 0.999,
+      line = srgb(d.grade.wireLine ?? '#5c5c5d'),
+      fill = srgb(d.grade.wireFill ?? '#8b8b8c'),
+      // the front takes the paler of the two colours, at full strength
+      pale = Math.max(...line) > Math.max(...fill) ? line : fill,
+      k = part ? (d.grade.wireGlow ?? 0.6) / Math.max(...pale, 1e-3) : 0
+    cam.wire = {
+      axis,
+      front: part ? lo - soft * 3 + (1 - drawn) * (hi - lo + soft * 6) : -1e8,
+      line,
+      fill,
+      lit: pale.map(v => v * k) as V3,
+      soft,
+    }
+  }
   for (const { i, o, at } of boards) {
     // the text's own right side has to stay on the right, so its z axis runs from the subject towards the lens
     const M = mul([...cam.x, 0, ...cam.y, 0, ...cam.z.map(v => -v), 0, ...at, 1], RZ(o.rot * D), S(o.size * o.scale))
@@ -615,6 +663,28 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
 }
 /** World point -> 0..1 screen coordinates (y down), plus depth. */
 export function project(cam: CameraState, aspect: number, p: V3): [number, number, number] {
+  const [x, y, z] = pinhole(cam, aspect, p),
+    k = cam.distort ?? 0
+  if (!k || z <= 0) return [x, y, z]
+  const u = (x * 2 - 1) * aspect,
+    v = y * 2 - 1,
+    R = Math.hypot(u, v) / Math.hypot(aspect, 1)
+  let r = R
+  for (let i = 0; i < 6; i++) r -= (r * (1 + k * r * r) - R) / Math.max(0.1, 1 + 3 * k * r * r)
+  const s = R > 1e-6 ? r / R : 1
+  return [((u * s) / aspect + 1) / 2, (v * s + 1) / 2, z]
+}
+/** Direction through a point of the picture (0..1 from the top left), not normalised: one unit along the view axis. */
+export function rayOf(cam: CameraState, aspect: number, x: number, y: number): V3 {
+  const t = Math.tan(cam.fovY / 2),
+    u = x * 2 - 1,
+    v = y * 2 - 1,
+    b = 1 + ((cam.distort ?? 0) * (u * u * aspect * aspect + v * v)) / (aspect * aspect + 1),
+    a = (u * b + cam.shift[0]) * t * aspect,
+    c = (cam.shift[1] - v * b) * t
+  return [0, 1, 2].map(i => cam.z[i] + cam.x[i] * a + cam.y[i] * c) as V3
+}
+function pinhole(cam: CameraState, aspect: number, p: V3): [number, number, number] {
   const q = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]],
     dot = (a: V3) => a[0] * q[0] + a[1] * q[1] + a[2] * q[2],
     z = dot(cam.z),

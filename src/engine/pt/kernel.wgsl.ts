@@ -18,8 +18,8 @@ struct Uniforms {
   envRot: vec2f, envGain: f32, envVisible: f32,
   bgBounce: vec3f, clampInd: f32,
   envSize: vec2u, tlasRoot: u32, flags: u32,
-  anamorph: f32, catEye: f32, ortho: f32, fog: f32,
-  fogColor: vec3f, wire: f32,
+  anamorph: f32, catEye: f32, distort: f32, wire: f32,
+  wireA: vec4f, wireL: vec4f, wireF: vec4f, wireG: vec4f, // plane and front, line colour and width of the front, fill colour, light of the front
 };
 struct Node { lmin: vec3f, l: u32, lmax: vec3f, lc: u32, rmin: vec3f, r: u32, rmax: vec3f, rc: u32 };
 struct TriV { v0: vec3f, pad0: f32, e1: vec3f, pad1: f32, e2: vec3f, pad2: f32 };
@@ -294,16 +294,19 @@ fn albedoVar(p: vec3f, m: Mat) -> vec3f {
 }
 
 /** Light round a display. Same formula as HALO in raster.ts. */
-fn haloLight(m: Mat, q: vec2f) -> vec3f {
-  let sd = sdRR(q, m.scr.xy, m.scr.z); let reach = m.aniso; if (sd > reach) { return vec3f(0.0); }
+fn haloLight(m: Mat, q: vec2f) -> vec4f {
+  let sd = sdRR(q, m.scr.xy, m.scr.z); let reach = m.aniso; if (sd > reach) { return vec4f(0.0); }
   let wh = max(m.isl.zw, vec2f(0.01)); let D = sdRR(q - m.isl.xy, wh, min(wh.x, wh.y) * 0.6); let x = (D - m.absorb.x) / max(m.absorb.y, 0.01); let b = exp(-x * x); let a = m.absorb.z;
   let S = m.scr.w * (1.0 + 0.5 * a); let ot = max(sd - a * (0.12 + 0.75 * b) * m.scr.w, 0.0); let it = max(-sd, 0.0);
   let e = clamp(q, -m.scr.xy * 0.82, m.scr.xy * 0.82); let dim = screenDim(m.tex); let lod = max(log2(max(dim.x, dim.y)) - 5.0, 0.0);
   var c = vec3f(0.0); for (var i = 0; i < 16; i++) { let f = f32(i) + 0.5; let g = f * 2.39996; let t = clamp(e + vec2f(cos(g), sin(g)) * sqrt(f / 16.0) * m.scr.x * 0.42, -m.scr.xy * 0.97, m.scr.xy * 0.97) / (2.0 * m.scr.xy); c += screenTex(m.tex, vec2f(t.x + 0.5, 0.5 - t.y), lod).rgb; } c *= m.coat / 16.0; c = max(c - min(c.r, min(c.g, c.b)) * 0.72, vec3f(0.0));
-  let an = -m.rough * mix(2.1, 0.1, clamp(0.5 + 0.5 * (q.x + q.y * 0.12) / m.scr.x, 0.0, 1.0)) * exp(-ot / (S * 1.6)); let k = vec3f(0.57735); let cs = cos(an); c = max(c * cs + cross(k, c) * sin(an) + k * dot(k, c) * (1.0 - cs), vec3f(0.0)); c = mix(c, m.base, m.metal); c += dot(c, vec3f(0.3333)) * 0.13;
+  let an = -m.rough * mix(2.1, 0.1, clamp(0.5 + 0.5 * (q.x + q.y * 0.12) / m.scr.x, 0.0, 1.0)) * exp(-ot / (S * 1.6)); let k = vec3f(0.57735); let cs = cos(an); c = max(c * cs + cross(k, c) * sin(an) + k * dot(k, c) * (1.0 - cs), vec3f(0.0)); let own = mix(m.base, m.base2, smoothstep(0.0, 1.0, 0.5 + 0.5 * (q.x + q.y * 0.3) / (m.scr.x + 0.3 * m.scr.y))); c = mix(c, own, m.metal);
+  if (m.coatRough > 0.0) { let ph = 1.15 * (1.0 - exp(-ot / (S * 0.72))) + 0.22 * sin(atan2(q.y / m.scr.y, q.x / m.scr.x) * 2.0 + 0.7) + m.rough * 0.16; let sp = vec3f(0.5) + 0.5 * cos(6.2832 * (vec3f(ph) + vec3f(0.0, 0.33, 0.67))); c = mix(c, mix(sp * sp, vec3f(0.5) + 0.5 * sp, 0.45 * m.spec), m.coatRough); }
+  c += dot(c, vec3f(0.3333)) * 0.13;
   let bu = a * (0.12 + 0.75 * b) * m.scr.w + 1e-3; let dip = 1.0 - 0.5 * min(a, 1.0) * smoothstep(0.0, 0.35, sd / bu) * (1.0 - smoothstep(0.6, 1.05, sd / bu));
-  let p = dip * (1.15 * exp(-pow(ot / (0.2 * S), 1.5)) + 0.5 * exp(-ot / (0.5 * S))) * exp(-pow(it / (0.13 * m.scr.w), 1.05)) * (1.0 - smoothstep(reach * 0.6, reach, sd));
-  c *= p * m.misc * 1.5 * (1.0 + a * (0.1 + 0.45 * b)); let pk = max(c.r, max(c.g, c.b)); return mix(1.0 - exp(-c), c * (1.0 - exp(-pk)) / max(pk, 1e-4), 0.7); }
+  let p = dip * (1.15 * exp(-pow(ot / (0.2 * S), 1.5)) + 0.5 * exp(-ot / (0.5 * S))) * exp(-pow(it / (0.13 * min(m.scr.w, 1.15)), 1.05)) * (1.0 - smoothstep(reach * 0.6, reach, sd));
+  let g = m.misc * (1.0 + a * (0.1 + 0.45 * b)); let paint = c; c *= p * g * 1.5; let pk = max(c.r, max(c.g, c.b)); c = mix(1.0 - exp(-c), c * (1.0 - exp(-pk)) / max(pk, 1e-4), 0.7);
+  let al = 1.0 - exp(-1.7 * p * g); return vec4f(mix(c, min(paint, vec3f(1.0)) * al, m.spec), al * m.spec); }
 fn shade(h: Hit, o: vec3f, d: vec3f, cone: f32) -> Surf {
   var s: Surf; let I = insts[h.inst]; let T = triV[h.tri]; let S = triS[h.tri];
   let w = 1.0 - h.u - h.v;
@@ -321,7 +324,7 @@ fn shade(h: Hit, o: vec3f, d: vec3f, cone: f32) -> Surf {
   var rough = m.rough; var crough = m.coatRough; s.coat = m.coat; s.nc = s.n; s.sharp = vec3f(0.0);
   let foot = cone * h.t / max(abs(dot(s.n, d)), 0.15);
   let uv = unpack2x16float(S.uv0) * w + unpack2x16float(S.uv1) * h.u + unpack2x16float(S.uv2) * h.v;
-  if (m.kind == 4u) { s.sharp = haloLight(m, s.lp.xy); return s; }
+  if (m.kind == 4u) { let hl = haloLight(m, s.lp.xy); s.sharp = hl.rgb; s.vis = 1.0 - hl.w; return s; }
   if (m.kind == 1u) { // display behind cover glass
     let q = s.lp.xy - m.isl.zw; let sd = sdRR(q, m.scr.xy, m.scr.z); let aa = max(foot * 0.5, 1e-5);
     s.vis = 1.0; var on = select(0.0, 1.0, sd < 0.0 && nl.z > 0.5);
@@ -426,11 +429,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   // Gaussian-ish pixel filter via sum of uniforms (tent, radius 1.0 px)
   let rj = rnd2(); let tent = vec2f(select(1.0 - sqrt(2.0 - 2.0 * rj.x), sqrt(2.0 * rj.x) - 1.0, rj.x < 0.5), select(1.0 - sqrt(2.0 - 2.0 * rj.y), sqrt(2.0 * rj.y) - 1.0, rj.y < 0.5));
   let ndc = ((vec2f(fp) + 0.5 + tent * 0.85) / vec2f(U.full)) * 2.0 - 1.0;
-  let sx = (ndc.x + U.shift.x) * U.tanY * U.aspect; let sy = (-ndc.y + U.shift.y) * U.tanY;
+  let bow = 1.0 + U.distort * (ndc.x * ndc.x * U.aspect * U.aspect + ndc.y * ndc.y) / (U.aspect * U.aspect + 1.0); // the lens bows the picture
+  let sx = (ndc.x * bow + U.shift.x) * U.tanY * U.aspect; let sy = (-ndc.y * bow + U.shift.y) * U.tanY;
   var o = U.camPos; var d = normalize(U.camX * sx + U.camY * sy + U.camZ);
   if (U.aperture > 0.0) {
     var lp = lensPoint(rnd2()); lp.x *= U.anamorph;
-    if (U.catEye > 0.0) { let c = ndc * U.catEye; for (var k = 0; k < 4; k++) { if (length(lp + c * 0.9) <= 1.12) { break; } lp = lensPoint(rnd2()); lp.x *= U.anamorph; } }
+    if (U.catEye > 0.0) { let c = vec2f(ndc.x, -ndc.y) * U.catEye; for (var k = 0; k < 4; k++) { if (length(lp + c * 0.9) <= 1.12) { break; } lp = lensPoint(rnd2()); lp.x *= U.anamorph; } }
     let fpnt = o + (U.camX * sx + U.camY * sy + U.camZ) * U.focus; o += (U.camX * lp.x + U.camY * lp.y) * U.aperture; d = normalize(fpnt - o); }
   let cone0 = 2.0 * U.tanY / f32(U.full.y); var cone = cone0;
   var thr = vec3f(1.0); var L = vec3f(0.0); var sharp = vec3f(0.0); var cov = 0.0; var ccov = 0.0; var cV = 0.0; var cU = 0.0; var alb = vec3f(0.0); var nrm = vec3f(0.0); var aov = false;
@@ -460,15 +464,17 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     if (inGlass) { thr *= exp(-gAbs * h.t); }
     h.t += gone; gone = 0.0; // the way through a halo still counts for focus and footprint
     pcoc = select(0.0, 2.0 * U.aperture * abs(h.t * dot(d, U.camZ) - U.focus) / U.focus, direct); var s = shade(h, o, d, cone); let V = -d; let I = insts[h.inst]; let r = rnd2(); let r2 = rnd2();
-    if (s.kind == 4u) { if (direct) { sharp += thr * s.sharp; } else { L += min(thr * s.sharp * 0.6, vec3f(U.clampInd)); } o = offs(s.p, d, h.t); gone = h.t; continue; } // light in the air
-    if (U.wire > 0.5 && direct && (I.flags & 8u) == 0u) { // the model itself: grey, every triangle outlined
+    if (s.kind == 4u) { if (direct) { sharp += thr * s.sharp; } else { L += min(thr * s.sharp * 0.6, vec3f(U.clampInd)); } thr *= s.vis; o = offs(s.p, d, h.t); gone = h.t; continue; } // light in the air
+    let wd = select(-1e9, dot(s.p, U.wireA.xyz) - U.wireA.w, U.wire > 0.5 && direct && (I.flags & 32u) != 0u);
+    if (wd > -1e6) { let e = wd / U.wireL.w; sharp += thr * U.wireG.rgb * (exp(-e * e) + 0.22 * exp(-abs(e) * 0.45)); }
+    if (wd > 0.0) { // a drawing of it: every triangle outlined
       let T = triV[h.tri]; let ar = length(cross(T.e1, T.e2)); let ed = min(min(h.u * ar / length(T.e2), h.v * ar / length(T.e1)), (1.0 - h.u - h.v) * ar / max(length(T.e1 - T.e2), 1e-6)); let ft = cone * h.t;
-      var g = 0.26 * (0.45 + 0.55 * abs(dot(s.n, V))); let m = mats[I.matOff + triS[h.tri].mat];
-      if (s.kind != 1u) { g *= mix(0.42, 1.0, smoothstep(ft * 0.2, ft * 1.3, ed)); }
+      var g = U.wireF.rgb; let m = mats[I.matOff + triS[h.tri].mat];
+      if (s.kind != 1u) { g = mix(U.wireL.rgb, g, smoothstep(ft * 0.2, ft * 1.3, ed)); }
       else { let q = s.lp.xy - m.isl.zw; if (sdRR(q, m.scr.xy, m.scr.z) < 0.0) { let uv = vec2f(q.x / (2.0 * m.scr.x) + 0.5, 0.5 - q.y / (2.0 * m.scr.y)); let e = vec2f(0.0016, 0.0016 * m.scr.x / m.scr.y); let k = vec3f(1.0);
         let gx = dot(screenTex(m.tex, uv + vec2f(e.x, 0.0), 1.0).rgb - screenTex(m.tex, uv - vec2f(e.x, 0.0), 1.0).rgb, k); let gy = dot(screenTex(m.tex, uv + vec2f(0.0, e.y), 1.0).rgb - screenTex(m.tex, uv - vec2f(0.0, e.y), 1.0).rgb, k); let gr = (0.5 - abs(fract(q / 0.45) - 0.5)) * 0.45;
-        g *= mix(0.72, 1.0, smoothstep(ft * 0.2, ft * 1.3, min(gr.x, gr.y))) * (1.0 - 0.8 * smoothstep(0.12, 0.6, length(vec2f(gx, gy)))); } }
-      cov = 1.0; if (firstT > 1e8) { firstT = h.t; } sharp += thr * vec3f(g); break; }
+        g = mix(mix(g, U.wireL.rgb, 0.48), g, smoothstep(ft * 0.2, ft * 1.3, min(gr.x, gr.y))); g = mix(g, select(U.wireL.rgb * 0.48, U.wireL.rgb, lum(U.wireL.rgb) > lum(U.wireF.rgb)), smoothstep(0.12, 0.6, length(vec2f(gx, gy)))); } }
+      cov = 1.0; if (firstT > 1e8) { firstT = h.t; } sharp += thr * g * (0.45 + 0.55 * abs(dot(s.n, V))); break; }
     if (s.kind == 1u && r2.y >= s.vis && s.vis < 1.0) { o = offs(s.p, -s.ng, h.t); continue; } // cut-out artwork
     if (direct) { cov = 1.0; if (firstT > 1e8) { firstT = h.t; } }
     if (s.kind == 2u) { // thin glass

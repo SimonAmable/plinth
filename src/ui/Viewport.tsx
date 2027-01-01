@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { app, applyProp, edit, endGesture, select, setProp, setProps, takeFiles, useApp } from '../core/store'
 import { setStage, Stage, stage } from '../core/stage'
-import { apply, project, sizeOf, standing, type Frame } from '../core/compose'
+import { apply, project, rayOf, sizeOf, standing, type Frame } from '../core/compose'
 import { anchorPoint } from '../core/overlays'
 import type { V3 } from '../engine/types'
 import type { DeviceItem } from '../core/doc'
@@ -42,10 +42,7 @@ function meshBox(f: Frame, id: string): [V3, V3] {
 /** Device or solid under a point (0..1), nearest first, as a selection. */
 function pick(f: Frame, asp: number, x: number, y: number): string | null {
   const c = f.cam,
-    t = Math.tan(c.fovY / 2),
-    a = (x * 2 - 1 + c.shift[0]) * t * asp,
-    b = (1 - y * 2 + c.shift[1]) * t,
-    dir = [0, 1, 2].map(i => c.z[i] + c.x[i] * a + c.y[i] * b) as V3
+    dir = rayOf(c, asp, x, y)
   let best = 1e9,
     id: string | null = null
   const solids = app().doc.overlays.filter(o => o.kind === 'text3d' && !o.hidden)
@@ -159,10 +156,7 @@ export function Viewport() {
               M = f.world.get(v.id)!,
               mi = inv(M),
               c = f.cam,
-              t = Math.tan(c.fovY / 2),
-              a = (mx * 2 - 1 + c.shift[0]) * t * asp,
-              b = (1 - my * 2 + c.shift[1]) * t,
-              w = [0, 1, 2].map(i => c.pos[i] + c.z[i] + c.x[i] * a + c.y[i] * b) as V3,
+              w = rayOf(c, asp, mx, my).map((q, i) => q + c.pos[i]) as V3,
               O = apply(mi, c.pos),
               E = apply(mi, w),
               [lo, hi] = box(v),

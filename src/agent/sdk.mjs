@@ -176,6 +176,39 @@ export class FilmBuilder {
     return this
   }
 
+  /** Switch an effect on. `lens`/`blueprint` cover the picture, "phone.halo" a display. With `shot`, only in that shot. */
+  effect(what, spec, { shot } = {}) {
+    const [who, id] = what.includes('.')
+      ? [what.slice(0, what.lastIndexOf('.')), what.slice(what.lastIndexOf('.') + 1)]
+      : ['', what]
+    let to = this._film
+    if (shot !== undefined) {
+      to = this._film.shots.find((s, i) => s.name === shot || i === shot)
+      if (!to) throw new Error(`effect("${what}"): no shot "${shot}" yet. Add the shot first.`)
+    }
+    if (!who) to.effects = { ...to.effects, [id]: clone(spec) }
+    else if (to !== this._film) to.effects = { ...to.effects, [who]: { ...to.effects?.[who], [id]: clone(spec) } }
+    else {
+      const a = this._film.cast[who]
+      if (!a) throw new Error(`effect("${what}"): nobody in the cast is called "${who}". Add the cast first.`)
+      a.screen = typeof a.screen === 'string' ? { src: a.screen } : { ...a.screen }
+      a.screen.effects = { ...a.screen.effects, [id]: clone(spec) }
+    }
+    return this
+  }
+
+  /** A look for the glass in front of the camera: "prime", "wide", "vintage", "action", or settings. */
+  lens(spec = 'prime', opts) {
+    return this.effect('lens', spec, opts)
+  }
+
+  /** Let a setting move by itself: follow('phone.halo.amount', 'beat', 0.6, { every: 2 }). */
+  follow(what, by, amount, opts = {}) {
+    this._film.follow ??= []
+    this._film.follow.push({ what, by, amount, ...opts })
+    return this
+  }
+
   /**
    * Editorial depth-layered manifesto shot:
    * Giant `behind: true` kinetic headlines flash behind hero device(s) + crisp closing punchline.

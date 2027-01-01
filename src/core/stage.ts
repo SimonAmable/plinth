@@ -8,6 +8,7 @@ import { evalDoc, type Doc } from './doc'
 import { Screens } from './screens'
 import { BackdropImage, lensPasses, type Box } from './frame'
 import { drawOverlays } from './overlays'
+import { prepareTextMaterials, setOnTextMaterialReady, textMaterialUsesBg } from './textmat'
 import { app, setThumbnailer, toast, useApp } from './store'
 import { library, setOnFrame } from './media'
 /** Drives the viewport: realtime while anything moves, then the path tracer takes over and refines the same picture. */
@@ -46,6 +47,9 @@ export class Stage {
     this.screens = new Screens([this.rt])
     this.bd.add(this.rt)
     setOnFrame(() => {
+      this.live++
+    })
+    setOnTextMaterialReady(() => {
       this.live++
     })
     document.fonts.addEventListener('loadingdone', () => {
@@ -194,7 +198,10 @@ export class Stage {
     const t0 = performance.now(),
       e = evalDoc(doc, t),
       up = this.screens.update(e, t, fine, this.rt)
-    if (fine) await up
+    if (fine) {
+      await up
+      await prepareTextMaterials(e, this.W, this.H)
+    }
     const f = compose(doc, e, this.screens.slots),
       { W, H } = this
     this.bd.apply(e, f, t, W, H)
@@ -218,11 +225,11 @@ export class Stage {
       this.live++
     }
   }
-  private overlays(d: Doc, f: Frame, t: number) {
+  private overlays(d: Doc, f: Frame, t: number, bgSrc?: CanvasImageSource) {
     const g = this.ovc.getContext('2d')!
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.clearRect(0, 0, this.W, this.H)
-    this.boxes = drawOverlays(g, d, f, t, this.W, this.H, false)
+    this.boxes = drawOverlays(g, d, f, t, this.W, this.H, false, bgSrc ?? this.rtc)
   }
   private fade(on: boolean) {
     this.ptc.style.transition = on ? 'opacity .22s linear' : 'none'
@@ -281,6 +288,10 @@ export class Stage {
           if (first) {
             first = false
             this.fade(true)
+          }
+          const cur = evalDoc(s.doc, s.time)
+          if (cur.overlays.some(o => o.kind === 'text' && !o.hidden && !o.behind && textMaterialUsesBg(o.material))) {
+            this.overlays(cur, f, s.time, this.ptc)
           }
         }
         useApp.setState(q => ({ stage: { ...q.stage, engine: 'studio', spp: target, target } }))

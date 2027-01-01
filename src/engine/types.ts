@@ -22,7 +22,10 @@ export interface HaloDef {
   power: number
   hue: number
   color: V3
+  /** own colour on the right */ color2: V3
   mix: number
+  rainbow: number
+  /** how much it covers what is behind it */ body: number
   reach: number
   /** brightness of the display */ b: number
   wave: Ripple
@@ -82,6 +85,7 @@ export const CAM = 1,
   REFL = 2,
   SHADOW = 4,
   CATCH = 8,
+  /** part of the cast: turns into a drawing when the frame asks for one */ DRAWN = 32,
   ALL = 7
 export interface Instance {
   mesh: MeshData
@@ -132,7 +136,18 @@ export interface CameraState {
   bladeRot: number
   anamorph: number
   catEye: number
-  /** draw the model instead of the surfaces; halos stay lit */ wire?: boolean
+  /** bow of straight lines: a point at share r of the half diagonal shows what a perfect lens has at r(1 + distort r^2) */ distort?: number
+  /** sharpness lost towards the corners, 0 to 1 */ edges?: number
+  /** the devices as drawings on one side of a plane; halos stay lit */ wire?: Wire
+}
+/** Everything with dot(axis, p) above `front` is drawn as a model: `line` on every triangle edge, `fill` between. */
+export interface Wire {
+  axis: V3
+  front: number
+  line: V3
+  fill: V3
+  /** light of the front */ lit: V3
+  /** thickness of the lit front, cm */ soft: number
 }
 export interface RenderScene {
   instances: Instance[]
@@ -168,7 +183,10 @@ export interface Grade {
   lift: number
   /** light from bright displays spreading in the lens */ glare?: number
   /** horizontal anamorphic flare */ streak?: number
-  /** above a half: show the wireframe */ wire?: number
+  /** how much of the devices is still a drawing: 1 all, 0 none, between them a front crosses */ wire?: number
+  wireGlow?: number
+  wireLine?: string
+  wireFill?: string
 }
 export const defaultGrade: Grade = {
   tone: 'neutral',

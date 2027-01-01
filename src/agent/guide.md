@@ -16,7 +16,7 @@ The routine that works:
 
 After a change, just render again: only frames that changed are made anew. `shot: "Name"` renders one shot by itself.
 
-Call `guide` with a topic for details: `film`, `screens`, `camera`, `light`, `review`.
+Call `guide` with a topic for details: `film`, `screens`, `camera`, `light`, `effects`, `review`.
 
 ## film
 
@@ -46,8 +46,8 @@ A film is a cast, a stage and a list of shots. Lengths are seconds, sizes are ce
 ```
 
 - **cast**: `device` (see `catalog`), `finish`, `style` (`real`, `clay`, `glass`), `at` [x, y, z] (y is height above the floor), `turn`, `tilt`, `roll`, `scale`, `lay` (flat on the floor), `landscape`, `open` (laptop lid, folding phone), `screen`. Instead of a device: `word` or `logo` (an SVG) with `size`, `depth`, `color`, `material` (`chrome`, `satin`, `clay`, `glass`, `glow`) for a solid 3D object.
-- **screen**: a file name, or `{ src, props, from, speed, brightness, chrome: "browser", url, halo, press }`. `halo` (0 to 1, with `haloSize` in cm, `haloHue`, `haloColor`) stands coloured light in the air round the display, taken from the picture on it; use it on a dark stage. `press: [x, y, width, height]` names a pressed button or card; animate it with `"move": { "phone": { "press": [0, 1, 1, 0], "wave": [0, 0.12, 0.12, 0.5] } }` and a wave of light runs out from it, bending the picture and the halo.
-- **shots**: `seconds`, `camera` (one setup, or several to move between), `ease`, `show` (who is in the shot), `hand` (0 tripod, 0.3 operator), `move` (devices moving: `{ "phone": { "turn": [180, 0] } }`), `play` (restart or change a screen at the start of the shot), `stage` (this shot only), `light` (`{ "turn": [-20, 20] }`), `titles`, `engine` (below). Each shot is a hard cut from the one before.
+- **screen**: a file name, or `{ src, props, from, speed, brightness, chrome: "browser", url, effects, press }`. `effects` puts light and glass on the display, see the topic `effects`. `press: [x, y, width, height]` names a pressed button or card; animate it with `"move": { "phone": { "press": [0, 1, 1, 0], "wave": [0, 0.12, 0.12, 0.5] } }` and a wave of light runs out from it, bending the picture and the halo.
+- **shots**: `seconds`, `camera` (one setup, or several to move between), `ease`, `show` (who is in the shot), `hand` (0 tripod, 0.3 operator), `move` (devices moving: `{ "phone": { "turn": [180, 0] } }`), `play` (restart or change a screen at the start of the shot), `stage` (this shot only), `light` (`{ "turn": [-20, 20] }`), `titles`, `effects`, `moves` (ready-made, from `catalog`: `[{ "id": "unlock", "target": "phone", "from": 0, "to": 2 }]`), `engine` (below). Each shot is a hard cut from the one before.
 - **titles**: `text`, `at` (the left edge, middle or right edge, following `align`), `size` (share of the frame height), `align`, `from`, `to` (seconds inside the shot), `enter`, `behind` (devices pass in front).
 - **keys**: exact keyframes on the film's clock, for things that cross shots: `"laptop/params/open": [[0, 0], [2, 108]]`.
 
@@ -103,6 +103,39 @@ Set `stage.light` to a rig from `catalog`, then `level` (brightness), `turn` (de
 - Bright films: `daylight`, `window` or `catalog` on `cyc` with a pale `color`.
 - `light: { "turn": [-20, 20] }` in a shot slides a highlight along the metal. Good on logos and closed laptops.
 - Studio is path traced: the screen lights the desk, the desk reflects the screen. Realtime only approximates it, so judge light in Studio.
+
+## effects
+
+Six effects, each with ready-made styles. `catalog` lists every setting with its range. Use one per shot, two at most, and let it serve what the shot is about.
+
+| Effect | What it does | Reach for it when |
+| --- | --- | --- |
+| `halo` | light in the air round the display | a phone stands alone on a dark stage; `pearl` is the one for pale stages |
+| `wave` | a touch that bends the picture as it travels | something is tapped, arrives or unlocks |
+| `glass` | a panel of liquid glass over the interface | pointing at one row, or a control sliding in |
+| `melt` | the interface turns into flowing colour | opening, closing, or changing screens |
+| `blueprint` | the device as a drawing that fills in | revealing the product |
+| `lens` | the small faults of real glass | always `prime`; more only on purpose |
+
+```json
+{ "effects": { "lens": "prime" },
+  "cast": { "phone": { "device": "iphone", "screen": { "src": "app.png", "effects": { "halo": "neon" } } } },
+  "shots": [
+    { "name": "Reveal", "seconds": 3, "camera": { "on": "phone", "width": 2 },
+      "effects": { "blueprint": { "style": "ink", "amount": [1, 0] } } },
+    { "name": "Tap", "seconds": 3, "camera": { "on": "phone", "width": 1.3 },
+      "effects": { "lens": { "style": "wide", "distort": [0.02, 0.09] },
+        "phone": { "wave": { "style": "glass", "x": 0.5, "y": 0.7,
+          "amount": [[0.5, 0, "out"], [0.8, 1, "smooth"], [2.6, 0]], "travel": [[0.5, 0, "out"], [2.6, 1]] } } } } ],
+  "follow": [ { "what": "phone.halo.amount", "by": "beat", "amount": 0.5, "every": 2 } ] }
+```
+
+- In time: a number holds for the shot, a list spreads evenly over it, `[[seconds, value, ease], …]` are exact keys counted from the start of the shot. In `set` the seconds are those of the whole film.
+- On a display in `cast`, effects hold for the film. In a shot they are written under the cast name and override it. `lens` and `blueprint` belong to the picture and take no name.
+- `follow` adds to a setting by itself: `beat` jumps, `music` rises with loudness, `pulse` swings, `drift` wanders. Without music give the beat a `rate` in beats a minute. `from` and `to` limit it in seconds. Small amounts: a halo by 0.3 to 0.6, a lens by 0.02.
+- Ready-made timing, as `moves`: `press`, `notify`, `unlock`, `swipe`, `form` (melt to picture), `reveal` (blueprint to real).
+- Lens: `prime` is felt, not seen. `wide` suits a close camera at `lens` 24 to 35. `action` is plainly curved, for one energetic shot. Straight interface edges show distortion first, so keep `distort` under 0.08 when words are to be read.
+- `halo` styles other than `pearl` add light and vanish on a pale backdrop; `pearl` looks chalky on black.
 
 ## review
 

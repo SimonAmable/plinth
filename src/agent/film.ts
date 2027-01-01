@@ -2,6 +2,7 @@ import type { Clip, DeviceItem, Doc, Key, Overlay } from '../core/doc'
 import { newDevice, newDoc, newOverlay, newScreen, getProp } from '../core/doc'
 import { EASES, type Ease } from '../core/ease'
 import { INTROS } from '../core/overlays'
+import { TEXT_MATERIALS, textMaterialInfo } from '../core/textmat'
 import { restY, sizeOf, standing } from '../core/compose'
 import { library } from '../core/media'
 import { DEVICES, defaultParams, deviceById, screensOf } from '../engine/devices/library'
@@ -13,6 +14,8 @@ import { useSet } from '../core/templates'
 import { MOVES, moveById, runMove } from '../core/moves'
 import { evalDoc } from '../core/doc'
 import { defaultGrade, type Grade } from '../engine/types'
+import { FX, fxById, fxPath } from '../core/fx'
+import { near, readEffect, readFollow, type FollowSpec, type FxSpec, type Key3 } from './effects'
 
 /**
  * A film described the way a crew would talk about it: who is in it, what the stage looks like, and what each shot sees.
@@ -70,6 +73,10 @@ export interface Title {
   pace?: number
   behind?: boolean
   drift?: number
+  material?: string
+  matSpeed?: number
+  matDepth?: number
+  matColor2?: string
 }
 export interface Play {
   src?: string
@@ -110,12 +117,16 @@ export interface Shot {
       ease?: Ease
     }
   >
-  /** Built-in editor motion blocks (47 camera/device/light moves from catalog). */ moves?: {
+  /** Built-in editor motion blocks (camera, device and light moves from catalog). */ moves?: {
     id: string
     target?: string
     from?: number
     to?: number
   }[]
+  /** Effects in this shot. Per display under its cast name, or `lens` and `blueprint` for the picture. A value holds, a list spreads over the shot, `[[seconds, value, ease], …]` are exact keys. */ effects?: Record<
+    string,
+    FxSpec | Record<string, FxSpec>
+  >
   titles?: Title[]
   /** Renderer for this shot. Left out, Plinth picks: Studio for glass, Realtime for the rest. */ engine?:
     'studio' | 'realtime'
@@ -164,6 +175,10 @@ export interface Actor {
         /** Degrees of hue turn at the edge: pink goes violet, blue goes teal. */ haloHue?: number
         haloColor?: string
         haloMix?: number
+        /** Effects on this display: `{ halo: "neon", glass: { style: "clear", y: 0.2 } }`. Names, settings and ranges are in catalog. */ effects?: Record<
+          string,
+          FxSpec
+        >
         /** The pressed spot or box, 0 to 1 from the top left: [x, y] or [x, y, width, height]. Animate it with `press` and `wave` under `move`. */ press?: number[]
       })
 }
@@ -176,7 +191,7 @@ export interface Film {
   stage?: Stage
   cast: Record<string, Actor>
   shots: Shot[]
-  /** Built-in editor motion blocks (47 camera/device/light moves from catalog). */ moves?: {
+  /** Built-in editor motion blocks (camera, device and light moves from catalog). */ moves?: {
     id: string
     target?: string
     from?: number
@@ -193,6 +208,8 @@ export interface Film {
     fadeOut?: number
   }[]
   keys?: Record<string, [number, number | string, Ease?][]>
+  /** `lens` and `blueprint` for every shot that does not say otherwise. */ effects?: Record<string, FxSpec>
+  /** Settings that move by themselves, with the beat, the loudness, a pulse or a drift. */ follow?: FollowSpec[]
 }
 
 export const DEVICE_NAMES: Record<string, string> = {
@@ -238,18 +255,6 @@ export class FilmError extends Error {
     super(problems.join('\n'))
   }
 }
-const near = (v: string, all: string[]) => {
-  const d = (a: string, b: string) => {
-    const m = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
-    for (let j = 1; j <= b.length; j++) m[0][j] = j
-    for (let i = 1; i <= a.length; i++)
-      for (let j = 1; j <= b.length; j++)
-        m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-    return m[a.length][b.length]
-  }
-  const b = [...all].sort((x, y) => d(v, x) - d(v, y))[0]
-  return b && d(v, b) <= Math.max(2, v.length / 2.5) ? ` Did you mean "${b}"?` : ` Use one of: ${all.join(', ')}.`
-}
 const RUN: Ease = [0.22, 0.32, 0.6, 0.94]
 /** Media is found by the name it was added under. */
 export const findMedia = (src: string) => {
@@ -284,7 +289,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     const all = keys.split(' ')
     for (const k of Object.keys(o)) if (!all.includes(k)) err(`${at}.${k}`, `Unknown field.${near(k, all)}`)
   }
-  known(f, 'name size fps look shutter stage cast shots titles sound keys', 'film')
+  known(f, 'name size fps look shutter stage cast shots titles sound keys effects follow', 'film')
   const total = snap(f.shots.reduce((s, q) => s + (Number(q.seconds) || 0), 0)),
     d = newDoc({ name: f.name ?? 'Untitled film', w, h, fps, duration: total })
   d.motionBlur = f.shutter ?? 0.5
@@ -301,6 +306,19 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
   }
   d.grade = grade(f.look, 'look')
 
+  const screenIds = FX.filter(q => q.on === 'screen').map(q => q.id),
+    pictureIds = FX.filter(q => q.on === 'picture').map(q => q.id),
+    screenFx = (k: string, at: string) => {
+      const q = fxById(k)
+      if (q?.on === 'screen') return q
+      err(
+        at,
+        q
+          ? `"${k}" belongs to the whole picture. Put it under "effects" of the film or a shot.`
+          : `There is no effect "${k}".${near(k, screenIds)}`
+      )
+      return null
+    }
   // ── cast ────────────────────────────────────────────────────────────
   const names = Object.keys(f.cast),
     dev = new Map<string, DeviceItem>(),
@@ -386,7 +404,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     const s = typeof a.screen === 'string' ? { src: a.screen } : (a.screen ?? {})
     known(
       s,
-      'src from speed props chrome url dark fit brightness gloss glow pixels status halo haloSize haloHue haloColor haloMix press',
+      'src from speed props chrome url dark fit brightness gloss glow pixels status halo haloSize haloHue haloColor haloMix press effects',
       at + '.screen'
     )
     const box = s.press
@@ -412,6 +430,15 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
       ...(s.haloColor ? { haloColor: s.haloColor, haloMix: s.haloMix ?? 1 } : {}),
       ...(Array.isArray(box) ? { touchX: box[0], touchY: box[1], touchW: box[2] ?? 0, touchH: box[3] ?? 0 } : {}),
     })
+    for (const k in s.effects ?? {}) {
+      const p = `${at}.screen.effects.${k}`,
+        fx = screenFx(k, p)
+      if (!fx) continue
+      for (const [q, x] of readEffect(fx, s.effects![k], p, err))
+        if (Array.isArray(x))
+          err(`${p}.${q.key}`, 'A screen starts with plain values. Animate it under "effects" in a shot.')
+        else (v.screens.main as any)[q.path] = x
+    }
     d.devices.push(v)
     dev.set(n, v)
   }
@@ -510,7 +537,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
   starts.push(T)
   f.shots.forEach((s, i) => {
     const at = `shots[${i}]`
-    known(s, 'name seconds camera ease show hand stage look light play move moves titles engine', at)
+    known(s, 'name seconds camera ease show hand stage look light play move moves effects titles engine', at)
     if (!(s.seconds > 0)) err(at + '.seconds', 'Give the shot a length.')
     if (s.engine && !['studio', 'realtime'].includes(s.engine)) err(at + '.engine', 'Use "studio" or "realtime".')
     const ez = (e: Ease | undefined, p: string): Ease | undefined => {
@@ -550,6 +577,57 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     if (f.shots.some(q => q.look)) {
       const g = grade(s.look ?? f.look, at + '.look')
       for (const k in { ...defaultGrade, glare: 0, streak: 0 }) put('grade/' + k, i, [[0, (g as any)[k] ?? 0]])
+    }
+
+    // effects: what the film says first, then the shot
+    const effect = (screen: string, id: string, spec: FxSpec, p: string) => {
+      for (const [q, x] of readEffect(fxById(id)!, spec, p, err)) {
+        const path = fxPath(fxById(id)!, q, screen)
+        if (!Array.isArray(x)) put(path, i, [[0, x]])
+        else if (Array.isArray(x[0]))
+          put(
+            path,
+            i,
+            (x as Key3[]).map(([t, v, e], k) => [t / s.seconds, v, k < x.length - 1 ? (e ?? 'smooth') : undefined])
+          )
+        else
+          put(
+            path,
+            i,
+            (x as (number | string)[]).map((v, k) => [
+              x.length > 1 ? k / (x.length - 1) : 0,
+              v,
+              k < x.length - 1 ? (x.length > 2 ? 'flow' : 'smooth') : undefined,
+            ])
+          )
+      }
+    }
+    for (const k in f.effects ?? {})
+      if (!pictureIds.includes(k))
+        err(
+          'effects.' + k,
+          screenIds.includes(k)
+            ? `"${k}" belongs to a display. Put it under "effects" of a screen, or in a shot as { "${names[0]}": { "${k}": … } }.`
+            : `There is no effect "${k}".${near(k, pictureIds)}`
+        )
+      else if (!s.effects?.[k]) effect('', k, f.effects![k], 'effects.' + k)
+    for (const k in s.effects ?? {}) {
+      const p = `${at}.effects.${k}`,
+        v = s.effects![k]
+      if (pictureIds.includes(k)) effect('', k, v as FxSpec, p)
+      else if (dev.has(k)) {
+        if (!v || typeof v !== 'object') err(p, `Name an effect, for example { "${k}": { "halo": "neon" } }.`)
+        else
+          for (const id in v as Record<string, FxSpec>)
+            if (screenFx(id, p + '.' + id))
+              effect(`dev:${k}/screens/main`, id, (v as Record<string, FxSpec>)[id], p + '.' + id)
+      } else
+        err(
+          p,
+          screenIds.includes(k)
+            ? `"${k}" belongs to a display. Write { "${[...dev.keys()][0]}": { "${k}": … } }.`
+            : `Neither a device in the cast nor an effect.${near(k, [...dev.keys(), ...pictureIds])}`
+        )
     }
 
     // camera
@@ -736,9 +814,17 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
   function title(t: Title, a: number, b: number, p: string) {
     known(
       t,
-      'text at size font weight italic color align width leading tracking enter exit from to pace behind drift',
+      'text at size font weight italic color align width leading tracking enter exit from to pace behind drift material matSpeed matDepth matColor2',
       p
     )
+    if (t.material && t.material !== 'none' && !textMaterialInfo(t.material))
+      err(
+        p,
+        `Unknown title material "${t.material}".${near(
+          t.material,
+          TEXT_MATERIALS.map(m => m.id)
+        )}`
+      )
     for (const k of [t.enter, t.exit])
       if (k && !INTROS.some(q => q[0] === k))
         err(
@@ -780,6 +866,14 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
       behind: !!t.behind,
       edge: true,
       edgeX: true,
+      ...(t.material && t.material !== 'none'
+        ? {
+            material: t.material,
+            matSpeed: t.matSpeed ?? 1,
+            matDepth: t.matDepth ?? 1,
+            matColor2: t.matColor2 ?? textMaterialInfo(t.material)?.defaultColor2,
+          }
+        : {}),
     })
     d.overlays.push(o)
     const g = t.drift ?? 0.025
@@ -852,7 +946,21 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
         err(p + '.target', `Move "${mv.id}" needs a device target.${near(tid, [...dev.keys()])}`)
         return
       }
-      runMove(d, m, tid, t0, dur, evalDoc(d, t0))
+      const had = new Set(Object.keys(d.tracks).filter(q => d.tracks[q].length)),
+        was = evalDoc(d, t0, true)
+      runMove(d, m, tid, t0, dur, was)
+      // a move belongs to its shot: what it drives for the first time stays as it was in the shots before
+      if (i > 0)
+        for (const q in d.tracks) {
+          if (had.has(q) || !d.tracks[q].length) continue
+          const first = d.tracks[q][0],
+            v = getProp(was, q)
+          if (v === undefined || first.t <= a + 1e-4) continue
+          d.tracks[q].unshift(
+            { t: 0, v: v as number | string, e: 'hold' },
+            ...(first.t > a + 0.01 ? [{ t: +(a + 0.002).toFixed(4), v: first.v, e: 'hold' as const }] : [])
+          )
+        }
     })
   })
   for (const v of d.devices) for (const s of Object.values(v.screens)) s.clips.sort((a, b) => a.start - b.start)
@@ -871,6 +979,20 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
         fadeOut: s.fadeOut ?? 0,
       })
   })
+  const fl = (f.follow ?? [])
+    .map((q, i) => {
+      const o = readFollow(d, q, `follow[${i}]`, err)
+      if (o && !f.sound?.length && (o.by === 'music' || (o.by === 'beat' && !o.rate)))
+        err(
+          `follow[${i}]`,
+          `There is no sound to follow. Add "sound", or give a beat its own "rate" in beats a minute.`
+        )
+      return o
+    })
+    .filter(q => !!q)
+  if (fl.length) {
+    d.follow = fl
+  }
   d.shots = f.shots.map((s, i) => ({
     id: `shot${i + 1}`,
     name: s.name ?? `Shot ${i + 1}`,

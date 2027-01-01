@@ -33,6 +33,7 @@ import { defaultParams, deviceById, DEVICES, screensOf } from '../engine/devices
 import { addFile, library } from '../core/media'
 import { NOTICE } from '../core/demo'
 import { INTROS } from '../core/overlays'
+import { MATERIAL_DEFAULT_COLORS, TEXT_MATERIALS, textMaterialInfo } from '../core/textmat'
 import { FONTS } from '../fonts'
 import { restY } from '../core/compose'
 import { newScreen, type DeviceItem, type Doc, type Overlay } from '../core/doc'
@@ -48,6 +49,7 @@ import {
   DropdownMenuTrigger,
 } from './components/dropdown-menu'
 import { Input, Textarea } from './components/input'
+import { Effect, ScreenEffects } from './Effects'
 import {
   ColorField,
   Hint,
@@ -307,6 +309,7 @@ function Camera() {
           'Lens',
           <Pad key="l">
             <Prop path="cam/focal" label="Focal length" min={14} max={300} unit="mm" />
+            <Effect id="lens" />
             <Row label="Focus blur">
               <Toggle
                 label="Depth of field"
@@ -540,8 +543,8 @@ function Look() {
             {G('vignette', 'Vignette', 0, 1)}
             {G('grain', 'Grain', 0, 1)}
             {G('aberration', 'Fringing', 0, 1)}
-            {G('wire', 'Wireframe', 0, 1, 1)}
             <Prop path="bg/fade" label="Fade edges" min={0} max={1} step={0.01} />
+            <Effect id="blueprint" />
           </Pad>,
         ],
       ]}
@@ -603,6 +606,20 @@ function Device({ id }: { id: string }) {
           ) : (
             <Pad key="s">
               <Screen v={v} id={scr[0]?.id ?? 'main'} up={up} />
+            </Pad>
+          ),
+        ],
+        [
+          'Effects',
+          scr.length > 1 ? (
+            scr.map(s => (
+              <Sec key={s.id} title={s.name}>
+                <ScreenEffects screen={`${P}/screens/${s.id}`} />
+              </Sec>
+            ))
+          ) : (
+            <Pad key="fx">
+              <ScreenEffects screen={`${P}/screens/${scr[0]?.id ?? 'main'}`} />
             </Pad>
           ),
         ],
@@ -1027,9 +1044,6 @@ function Screen({
   const it = v.screens[id] ?? newScreen(),
     S = (f: (q: typeof it) => void, l?: string) => up(z => f((z.screens[id] ??= newScreen())), l),
     P = `dev:${v.id}/screens/${id}`
-  /** On now or at some point in the film, so its settings are worth showing. */
-  const moving = useApp(q => ['halo', 'haloMix', 'touch'].filter(k => q.doc.tracks[`${P}/${k}`]).join()),
-    used = (k: 'halo' | 'haloMix' | 'touch') => !!it[k] || moving.split(',').includes(k)
   /** The clip under the playhead. Only that one shows its settings; clicking another goes to where it plays. */
   const now = useApp(q => {
     const c = q.doc.devices.find(z => z.id === v.id)?.screens[id]?.clips ?? []
@@ -1261,17 +1275,18 @@ function Screen({
             set={x =>
               S(q => {
                 q.demo = x as any
-                if (x === 'notice') Object.assign(q, NOTICE)
+                if (x.startsWith('notice')) Object.assign(q, NOTICE)
               })
             }
             items={[
               ['lock', 'Lock screen'],
               ['notice', 'Notification'],
+              ['notice-light', 'Notification, light'],
             ]}
           />
         </Row>
       )}
-      {!it.clips.length && it.demo === 'notice' && (
+      {!it.clips.length && it.demo?.startsWith('notice') && (
         <>
           <Row label="Title">
             <Input
@@ -1410,26 +1425,6 @@ function Screen({
           }
         />
       </Row>
-      <Prop path={P + '/halo'} label="Halo" min={0} max={2} step={0.01} />
-      {used('halo') && (
-        <>
-          <Prop path={P + '/haloSize'} label="Reach" min={0.2} max={4} step={0.01} unit="cm" />
-          <Prop path={P + '/haloHue'} label="Hue shift" min={-90} max={90} unit="°" />
-          <Prop path={P + '/haloMix'} label="Own colour" min={0} max={1} step={0.01} />
-          {used('haloMix') && <PropColor path={P + '/haloColor'} label="Colour" />}
-        </>
-      )}
-      <Prop path={P + '/touch'} label="Press" min={0} max={1.5} step={0.01} />
-      {used('touch') && (
-        <>
-          <Prop path={P + '/wave'} label="Wave" min={0} max={1} step={0.005} />
-          <Prop path={P + '/touchLight'} label="Wave light" min={0} max={1.5} step={0.01} />
-          <Prop path={P + '/touchX'} label="Across" k={100} min={0} max={100} step={0.5} unit="%" />
-          <Prop path={P + '/touchY'} label="Down" k={100} min={0} max={100} step={0.5} unit="%" />
-          <Prop path={P + '/touchW'} label="Box width" k={100} min={0} max={100} step={0.5} unit="%" />
-          <Prop path={P + '/touchH'} label="Box height" k={100} min={0} max={100} step={0.5} unit="%" />
-        </>
-      )}
       {it.layers.map((l, i) => (
         <div key={l.id} className="space-y-1.5 pt-2">
           <Thumb
@@ -1570,6 +1565,52 @@ function Layer({ id }: { id: string }) {
                   max={solid ? 40 : 600}
                   step={solid ? 0.1 : 1}
                 />
+                {o.kind === 'text' && (
+                  <>
+                    <Row label="Material">
+                      <Pick
+                        label="Material"
+                        value={o.material ?? 'none'}
+                        set={x =>
+                          up(q => {
+                            if (x === 'none') {
+                              delete q.material
+                              delete q.matColor2
+                              return
+                            }
+                            q.material = x
+                            q.matSpeed ??= 1
+                            q.matDepth ??= 1
+                            const info = textMaterialInfo(x)
+                            if (info) {
+                              if (
+                                info.defaultColor &&
+                                MATERIAL_DEFAULT_COLORS.has((q.color || '#ffffff').toLowerCase())
+                              ) {
+                                q.color = info.defaultColor
+                              }
+                              if (info.hasColor2 && info.defaultColor2) {
+                                q.matColor2 = info.defaultColor2
+                              } else {
+                                delete q.matColor2
+                              }
+                            }
+                          })
+                        }
+                        items={[['none', 'Flat'], ...TEXT_MATERIALS.map(m => [m.id, m.name] as [string, string])]}
+                      />
+                    </Row>
+                    {textMaterialInfo(o.material) && (
+                      <>
+                        {textMaterialInfo(o.material)!.hasColor2 && (
+                          <PropColor path={P + '/matColor2'} label="Accent" />
+                        )}
+                        <Prop path={P + '/matDepth'} label="Depth" min={0.2} max={2} step={0.05} />
+                        <Prop path={P + '/matSpeed'} label="Speed" min={0} max={3} step={0.05} />
+                      </>
+                    )}
+                  </>
+                )}
                 <PropColor path={P + '/color'} label="Colour" />
                 {N('tracking', 'Spacing', -0.1, 0.4, 0.005)}
                 {!solid && (

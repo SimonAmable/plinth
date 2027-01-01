@@ -861,8 +861,8 @@ function Agent() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <Hint>
-                Runs 100% locally in this tab with auto-fixing geometry. Paste scripts from Claude, ChatGPT or Gemini, or
-                tweak the code and press <kbd className="font-mono">Ctrl+Enter</kbd>.
+                Runs 100% locally in this tab with auto-fixing geometry. Paste scripts from Claude, ChatGPT or Gemini,
+                or tweak the code and press <kbd className="font-mono">Ctrl+Enter</kbd>.
               </Hint>
               <Button variant="default" className="h-9 px-4" disabled={busy} onClick={() => void run()}>
                 <Play className="size-3.5" />
@@ -891,9 +891,13 @@ function Agent() {
             {via === 'claude' ? (
               <Copyable text="claude mcp add plinth -- npx plinth-studio mcp" />
             ) : via === 'mcp' ? (
-              <Copyable text={'{ "mcpServers": { "plinth": { "command": "npx", "args": ["plinth-studio", "mcp"] } } }'} />
+              <Copyable
+                text={'{ "mcpServers": { "plinth": { "command": "npx", "args": ["plinth-studio", "mcp"] } } }'}
+              />
             ) : (
-              <Copyable text={'plinth exec film.js\nplinth look film.json -o sheet.jpg\nplinth render film.json -o film.mp4'} />
+              <Copyable
+                text={'plinth exec film.js\nplinth look film.json -o sheet.jpg\nplinth render film.json -o film.mp4'}
+              />
             )}
             <div>
               <p className="mb-1.5 font-medium">Watch it work in this window</p>

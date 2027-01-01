@@ -53,6 +53,7 @@ import { SETS } from '../engine/sets'
 import { addFile, library, type Media } from '../core/media'
 import { palette } from '../core/palette'
 import { mixHex, newOverlay } from '../core/doc'
+import { TEXT_MATERIALS } from '../core/textmat'
 import { FLATS, outline, SOLIDS } from '../engine/shapes'
 import { cn } from '../lib/utils'
 import { Button } from './components/button'
@@ -931,6 +932,34 @@ function Text() {
           </button>
         ))}
       </div>
+      <Head>Shader materials</Head>
+      <div className="grid grid-cols-2 gap-1.5 pb-1">
+        {TEXT_MATERIALS.map(m => (
+          <button
+            key={m.id}
+            className="opt flex flex-col items-start rounded-lg raise px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={m.note}
+            onClick={() =>
+              addOverlay('text', {
+                text: 'Plinth',
+                font: 'Bricolage Grotesque',
+                weight: 800,
+                size: 160,
+                tracking: -0.04,
+                y: 0.5,
+                material: m.id,
+                color: m.defaultColor ?? '#ffffff',
+                ...(m.hasColor2 && m.defaultColor2 ? { matColor2: m.defaultColor2 } : {}),
+                matSpeed: 1,
+                matDepth: 1,
+              })
+            }
+          >
+            <b className="truncate text-xs font-medium">{m.name}</b>
+            <span className="truncate text-[10px] text-muted-foreground">{m.group}</span>
+          </button>
+        ))}
+      </div>
       <Head>In the scene</Head>
       <Line
         icon={Type}
@@ -1218,6 +1247,34 @@ function ShapeShelf() {
     })
   return (
     <>
+      <Head>Shader materials</Head>
+      <div className="grid grid-cols-2 gap-1.5 pb-1">
+        {TEXT_MATERIALS.map(m => (
+          <button
+            key={m.id}
+            className="opt flex flex-col items-start rounded-lg raise px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={m.note}
+            onClick={() =>
+              addOverlay('text', {
+                text: 'Plinth',
+                font: 'Bricolage Grotesque',
+                weight: 800,
+                size: 160,
+                tracking: -0.04,
+                y: 0.5,
+                material: m.id,
+                color: m.defaultColor ?? '#ffffff',
+                ...(m.hasColor2 && m.defaultColor2 ? { matColor2: m.defaultColor2 } : {}),
+                matSpeed: 1,
+                matDepth: 1,
+              })
+            }
+          >
+            <b className="truncate text-xs font-medium">{m.name}</b>
+            <span className="truncate text-[10px] text-muted-foreground">{m.group}</span>
+          </button>
+        ))}
+      </div>
       <Head>In the scene</Head>
       <div className="grid grid-cols-4 gap-1.5">
         {SOLIDS.map(([id, n], i) => {

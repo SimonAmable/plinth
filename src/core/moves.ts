@@ -2,6 +2,7 @@ import type { Doc, Key } from './doc'
 import { getProp } from './doc'
 import type { Ease } from './ease'
 import { sizeOf, standing } from './compose'
+import { NOTICE } from './demo'
 /** Motion presets. Each one writes ordinary keyframes around the pose you already framed, so everything stays editable. */
 export interface Move {
   id: string
@@ -34,6 +35,36 @@ const SWAY: Ease = [0.37, 0, 0.63, 1]
 const screenOf = (d: Doc, id: string) => {
   const v = dev(d, id)
   return v && (Object.keys(v.screens)[0] ?? 'main')
+}
+/** A press that fades while its wave runs out. With a box it names what was pressed; without one it keeps the scene's own. */
+function ripple(c: Ctx, box?: Record<'touchX' | 'touchY' | 'touchW' | 'touchH', number>, hard = 1) {
+  const p = `dev:${c.id}/screens/${screenOf(c.d, c.id)}/`
+  c.abs(p + 'touch', [
+    [0, 0, 'out'],
+    [0.12, hard, 'smooth'],
+    [0.5, hard * 0.9, 'smooth'],
+    [1, 0],
+  ])
+  c.abs(p + 'wave', [
+    [0, 0, [0.2, 0.42, 0.45, 1]],
+    [1, 1],
+  ])
+  for (const k of ['touchX', 'touchY', 'touchW', 'touchH'] as const) {
+    // an earlier press may have left its box behind
+    if (box) c.abs(p + k, [[0, box[k], 'hold']])
+    else if (c.d.tracks[p + k]?.length) c.abs(p + k, [[0, Number(getProp(c.d, p + k)), 'hold']])
+  }
+}
+/** The halo, if there is one, breathes out once. */
+function swell(c: Ctx) {
+  const p = `dev:${c.id}/screens/${screenOf(c.d, c.id)}/halo`,
+    v = c.get(p)
+  if (v > 0)
+    c.abs(p, [
+      [0, v, 'out'],
+      [0.16, Math.min(2, v * 1.6), 'smooth'],
+      [1, v],
+    ])
 }
 export const MOVES: Move[] = [
   // Camera. Two or three axes always travel together: a single axis on its own is what makes a move look like software.
@@ -925,19 +956,81 @@ export const MOVES: Move[] = [
     note: 'A touch sends light across the display',
     for: 'dev',
     dur: 2.4,
+    run: c => ripple(c),
+  },
+  {
+    id: 'notify',
+    name: 'Notification',
+    note: 'A message lands and the light answers',
+    for: 'dev',
+    dur: 2.2,
     run: c => {
-      const p = `dev:${c.id}/screens/${screenOf(c.d, c.id)}/`
-      c.abs(p + 'touch', [
-        [0, 0, 'out'],
-        [0.12, 1, 'smooth'],
-        [0.5, 0.9, 'smooth'],
-        [1, 0],
+      ripple(c, NOTICE, 0.9)
+      swell(c)
+    },
+  },
+  {
+    id: 'unlock',
+    name: 'Unlock',
+    note: 'The display wakes as a wave climbs it',
+    for: 'dev',
+    dur: 2,
+    run: c => {
+      const k = screenOf(c.d, c.id)!
+      c.abs(`dev:${c.id}/screens/${k}/brightness`, [
+        [0, 0.02, 'smooth'],
+        [0.45, dev(c.d, c.id)!.screens[k]?.brightness || 1],
       ])
-      c.abs(p + 'wave', [
-        [0, 0, SOFT],
-        [1, 1],
+      ripple(c, { touchX: 0.5, touchY: 0.97, touchW: 0.34, touchH: 0.005 }, 1)
+    },
+  },
+  {
+    id: 'swipe',
+    name: 'Swipe up',
+    note: 'The page glides and the glass follows',
+    for: 'dev',
+    dur: 2,
+    run: c => {
+      const p = `dev:${c.id}/screens/${screenOf(c.d, c.id)}/`,
+        from = c.get(p + 'scroll')
+      ripple(c, { touchX: 0.5, touchY: 0.78, touchW: 0, touchH: 0 }, 0.7)
+      c.abs(p + 'touchY', [
+        [0, 0.78, SOFT],
+        [0.6, 0.3],
+      ])
+      c.abs(p + 'scroll', [
+        [0.04, from, SOFT],
+        [0.9, Math.min(1, from + 0.35)],
       ])
     },
+  },
+  {
+    id: 'form',
+    name: 'Form from light',
+    note: 'Flowing colour gathers into the picture',
+    for: 'dev',
+    dur: 2.6,
+    run: c => {
+      const p = `dev:${c.id}/screens/${screenOf(c.d, c.id)}/`
+      c.abs(p + 'melt', [
+        [0, 1, 'smooth'],
+        [0.18, 1, SWAY],
+        [1, 0],
+      ])
+    },
+  },
+  {
+    id: 'reveal',
+    name: 'Blueprint reveal',
+    note: 'A drawing fills in and becomes real',
+    for: 'dev',
+    dur: 3.2,
+    run: c =>
+      c.abs('grade/wire', [
+        [0, 1, 'smooth'],
+        [0.14, 1, SWAY],
+        [1, 0],
+      ]),
   },
   {
     id: 'sweep',

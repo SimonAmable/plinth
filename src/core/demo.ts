@@ -363,25 +363,39 @@ function site(g: G, W: number, H: number, scroll: number) {
 }
 /** Where the card of `drawNotice` sits, 0 to 1 from the top left: middle and size. */
 export const NOTICE = { touchX: 0.5, touchY: 0.1155, touchW: 0.915, touchH: 0.088 }
-/** A glowing colour field with one message on it. */
-export function drawNotice(g: G, W: number, H: number, title: string, note: string) {
+/** A glowing colour field with one message on it. `pale` is the same in light mode. */
+export function drawNotice(g: G, W: number, H: number, title: string, note: string, pale = false) {
   const u = W / 402,
     a = g.createLinearGradient(W * 0.15, 0, W * 0.05, H)
-  ;[
-    [0, '#ff3a5e'],
-    [0.14, '#ff2f78'],
-    [0.3, '#fb45a8'],
-    [0.52, '#d866ee'],
-    [0.75, '#8f74ff'],
-    [1, '#5f7dff'],
-  ].forEach(([k, c]) => a.addColorStop(k as number, c as string))
+  ;(pale
+    ? [
+        [0, '#fff1ea'],
+        [0.3, '#fdeaf3'],
+        [0.6, '#eee9fd'],
+        [1, '#e2eefd'],
+      ]
+    : [
+        [0, '#ff3a5e'],
+        [0.14, '#ff2f78'],
+        [0.3, '#fb45a8'],
+        [0.52, '#d866ee'],
+        [0.75, '#8f74ff'],
+        [1, '#5f7dff'],
+      ]
+  ).forEach(([k, c]) => a.addColorStop(k as number, c as string))
   g.fillStyle = a
   g.fillRect(0, 0, W, H)
-  for (const [x, y, r, c] of [
-    [1, 0.03, 0.85, '255,112,52'],
-    [0, 0.2, 0.6, '214,72,255'],
-    [0.3, 0.12, 0.42, '255,40,104'],
-  ] as [number, number, number, string][]) {
+  for (const [x, y, r, c] of (pale
+    ? [
+        [1, 0.1, 0.9, '255,205,178'],
+        [0, 0.42, 0.9, '214,196,255'],
+        [0.9, 0.86, 0.95, '176,222,255'],
+      ]
+    : [
+        [1, 0.03, 0.85, '255,112,52'],
+        [0, 0.2, 0.6, '214,72,255'],
+        [0.3, 0.12, 0.42, '255,40,104'],
+      ]) as [number, number, number, string][]) {
     const q = g.createRadialGradient(W * x, H * y, 0, W * x, H * y, W * r)
     q.addColorStop(0, `rgba(${c},.85)`)
     q.addColorStop(1, `rgba(${c},0)`)
@@ -394,8 +408,15 @@ export function drawNotice(g: G, W: number, H: number, title: string, note: stri
     y = NOTICE.touchY * H - h / 2
   g.beginPath()
   g.roundRect(x, y, w, h, h * 0.36)
-  g.fillStyle = 'rgba(255,255,255,.09)'
+  g.fillStyle = pale ? 'rgba(255,255,255,.72)' : 'rgba(255,255,255,.09)'
+  if (pale) {
+    g.shadowColor = 'rgba(70,50,110,.16)'
+    g.shadowBlur = 22 * u
+    g.shadowOffsetY = 7 * u
+  }
   g.fill()
+  g.shadowColor = 'transparent'
+  g.shadowBlur = g.shadowOffsetY = 0
   const e = g.createLinearGradient(x, y, x + w * 0.3, y + h)
   e.addColorStop(0, 'rgba(255,255,255,.55)')
   e.addColorStop(0.5, 'rgba(255,255,255,.14)')
@@ -405,7 +426,7 @@ export function drawNotice(g: G, W: number, H: number, title: string, note: stri
   g.stroke()
   const s = h * 0.56,
     p = (h - s) / 2
-  g.fillStyle = '#ffdfe9'
+  g.fillStyle = pale ? '#1d1b22' : '#ffdfe9'
   g.beginPath()
   g.roundRect(x + p * 1.15, y + p, s, s, s * 0.26)
   g.fill()
@@ -417,7 +438,7 @@ export function drawNotice(g: G, W: number, H: number, title: string, note: stri
   g.fillText(note, x + p * 2.2 + s, y + h * 0.71)
   g.font = F(12.5 * u, 400)
   g.textAlign = 'right'
-  g.fillStyle = 'rgba(255,223,233,.8)'
+  g.fillStyle = pale ? 'rgba(29,27,34,.5)' : 'rgba(255,223,233,.8)'
   g.fillText('now', x + w - p, y + h * 0.4)
   g.textAlign = 'left'
 }

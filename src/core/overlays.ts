@@ -6,6 +6,7 @@ import { ease } from './ease'
 import { ensureFont, family } from '../fonts'
 import { picture } from './media'
 import { outline } from '../engine/shapes'
+import { drawMaterialText, isTextMaterial } from './textmat'
 /** Flat text, images and callouts, drawn over (or behind) the finished render so they stay pin sharp. */
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export interface Box {
@@ -55,7 +56,16 @@ function phase(o: Overlay, t: number) {
     e = o.outro === 'none' ? (t <= o.end ? 1 : 0) : Math.min(1, Math.max(0, (o.end - t) / Math.max(0.05, o.introDur)))
   return { i, e }
 }
-export function drawOverlays(g: G, d: Doc, f: Frame, t: number, W: number, H: number, behind: boolean): Box[] {
+export function drawOverlays(
+  g: G,
+  d: Doc,
+  f: Frame,
+  t: number,
+  W: number,
+  H: number,
+  behind: boolean,
+  bgSrc?: CanvasImageSource
+): Box[] {
   const k = W / d.w,
     boxes: Box[] = []
   g.save()
@@ -138,9 +148,11 @@ export function drawOverlays(g: G, d: Doc, f: Frame, t: number, W: number, H: nu
       h = lh * lines.length,
       pd = o.bg ? o.pad * k : 0
     if (o.edgeX && o.align !== 'center') {
-      const q = o.align === 'left' ? w / 2 : -w / 2
+      const q = o.align === 'left' ? w / 2 : -w / 2,
+        rad = (o.rot * Math.PI) / 180
       g.translate(q, 0)
-      cx += q * s
+      cx += q * s * Math.cos(rad)
+      cy += q * s * Math.sin(rad)
     }
     if (kind === 'wipe') {
       g.beginPath()
@@ -157,6 +169,12 @@ export function drawOverlays(g: G, d: Doc, f: Frame, t: number, W: number, H: nu
       g.shadowColor = `rgba(0,0,0,${o.shadow * 0.6})`
       g.shadowBlur = o.size * 0.3 * k
       g.shadowOffsetY = o.size * 0.05 * k
+    }
+    const uIn = o.intro === 'none' && o.outro === 'none' ? 1 : p
+    if (isTextMaterial(o.material) && drawMaterialText(g, o, t, uIn, W, H, k, cx, cy, s, bgSrc)) {
+      boxes.push({ id: o.id, x: cx, y: cy, w: (w + pd * 2) * o.scale, h: (h + pd * 2) * o.scale, rot: o.rot })
+      g.restore()
+      continue
     }
     g.fillStyle = o.color
     const base = g.globalAlpha

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DRAWN } from '../types'
 import type { Backdrop, CameraState, HaloDef, LightDef, Material, V3 } from '../types'
 import { TONES } from '../types'
 import type { Frame } from '../../core/compose'
@@ -40,6 +41,16 @@ const SPECP =
     /return envMapColor\.rgb \* envMapIntensity;/,
     'vec4 ps=pnl(reflectVec,roughness); float kb=pnl(normalize(p_kp-vWp),0.2).a; if(kb>0.0) envMapColor.rgb=mix(envMapColor.rgb,textureLod( p_spd, envMapRotation * reflectVec, roughnessToMip( roughness ) ).rgb,kb); return mix( envMapColor.rgb * envMapIntensity, ps.rgb, ps.a )*pao(transformNormalByInverseViewMatrix( normal, viewMatrix ));'
   )
+/** Displays light what stands in front of them, each as a soft rectangle in the colours of its own picture: the exact share of the sky it fills, coloured by the nearest part of it. */
+const GLOW = /* glsl */ `
+uniform vec4 p_sP[2],p_sU[2],p_sV[2]; uniform sampler2D p_sA,p_sB;
+float edge(vec3 a,vec3 b,vec3 n){ vec3 x=cross(a,b); return acos(clamp(dot(a,b),-0.9999,0.9999))*dot(x,n)/max(length(x),1e-5); }
+vec3 lit1(sampler2D t,vec4 P,vec4 U,vec4 V,vec3 p,vec3 n){ if(P.w<=0.0) return vec3(0.0); vec3 f=normalize(cross(U.xyz,V.xyz)),d=p-P.xyz; float h=dot(d,f); if(h<0.02) return vec3(0.0);
+  vec3 a=normalize(P.xyz-U.xyz-V.xyz-p),b=normalize(P.xyz+U.xyz-V.xyz-p),c=normalize(P.xyz+U.xyz+V.xyz-p),e=normalize(P.xyz-U.xyz+V.xyz-p);
+  float F=max(-(edge(a,b,n)+edge(b,c,n)+edge(c,e,n)+edge(e,a,n))/6.28318,0.0)*smoothstep(0.02,0.3,h); if(F<1e-5) return vec3(0.0);
+  vec2 k=clamp(vec2(dot(d,U.xyz)/dot(U.xyz,U.xyz),dot(d,V.xyz)/dot(V.xyz,V.xyz)),-0.75,0.75)*0.5+0.5; float l=log2(max(float(textureSize(t,0).x)*clamp(h/length(U.xyz),0.35,1.0),1.0));
+  return textureLod(t,k,l).rgb*F*P.w; }
+vec3 glowAt(vec3 p,vec3 n){ return lit1(p_sA,p_sP[0],p_sU[0],p_sV[0],p,n)+lit1(p_sB,p_sP[1],p_sU[1],p_sV[1],p,n); }`
 /** The display's own pixels, same cells as the path tracer. */
 const PANELPX = /* glsl */ `
 float bx(float x,float h,float w){ return clamp((h-abs(x))/w+0.5,0.0,1.0); }
@@ -50,15 +61,18 @@ void main(){ vec4 wp=modelMatrix*vec4(position,1.0),mv=viewMatrix*wp; vWp=wp.xyz
 const WORLDF =
   'varying vec3 vWp,vWn,vLp,vLn; varying float vVz; varying vec4 vCurr,vNext; vec2 speed(){ return (vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; }'
 /** Light round a display. Same formula as haloLight in the path tracer. */
-const HALO = /* glsl */ `varying vec3 vLp; uniform sampler2D tex; uniform vec4 hA,hB,hC,hD; uniform vec3 hE; uniform float p_fold; ${MRT3} ${SDR}
+const HALO = /* glsl */ `varying vec3 vLp; uniform sampler2D tex; uniform vec4 hA,hB,hC,hD; uniform vec3 hE,hF; uniform vec2 hG; uniform float p_fold; ${MRT3} ${SDR}
 void main(){ vec2 q=vLp.xy; float sd=sdR(q,hA.xy,hA.z),reach=hE.y; if(sd>reach) discard;
   vec2 wh=max(hB.zw,vec2(0.01)); float D=sdR(q-hB.xy,wh,min(wh.x,wh.y)*0.6),x=(D-hC.x)/max(hC.y,0.01),b=exp(-x*x),a=hC.z;
   float S=hA.w*(1.0+0.5*a),ot=max(sd-a*(0.12+0.75*b)*hA.w,0.0),it=max(-sd,0.0);
   vec2 dim=vec2(textureSize(tex,0)),e=clamp(q,-hA.xy*0.82,hA.xy*0.82); float lod=max(log2(max(dim.x,dim.y))-5.0,0.0); vec3 c=vec3(0.0); for(int i=0;i<16;i++){ float f=float(i)+0.5,g=f*2.39996; c+=textureLod(tex,clamp(e+vec2(cos(g),sin(g))*sqrt(f/16.0)*hA.x*0.42,-hA.xy*0.97,hA.xy*0.97)/(2.0*hA.xy)+0.5,lod).rgb; } c*=hE.z/16.0; c=max(c-min(c.r,min(c.g,c.b))*0.72,0.0);
-  float an=-hE.x*mix(2.1,0.1,clamp(0.5+0.5*(q.x+q.y*0.12)/hA.x,0.0,1.0))*exp(-ot/(S*1.6)),cs=cos(an); vec3 k=vec3(0.57735); c=max(c*cs+cross(k,c)*sin(an)+k*dot(k,c)*(1.0-cs),0.0); c=mix(c,hD.rgb,hD.w); c+=dot(c,vec3(0.3333))*0.13;
-  float p=(1.15*exp(-pow(ot/(0.2*S),1.5))+0.5*exp(-ot/(0.5*S)))*exp(-pow(it/(0.13*hA.w),1.05))*(1.0-smoothstep(reach*0.6,reach,sd));
-  float bu=a*(0.12+0.75*b)*hA.w+1e-3; p*=1.0-0.5*min(a,1.0)*smoothstep(0.0,0.35,sd/bu)*(1.0-smoothstep(0.6,1.05,sd/bu)); c*=p*hC.w*1.5*(1.0+a*(0.1+0.45*b)); float pk=max(c.r,max(c.g,c.b)); c=mix(1.0-exp(-c),c*(1.0-exp(-pk))/max(pk,1e-4),0.7);
-  gl_FragColor=vec4(c*p_fold,max(c.r,max(c.g,c.b))); pc_flat=vec4(c,0.0); pc_aux=vec4(0.0); }`
+  float an=-hE.x*mix(2.1,0.1,clamp(0.5+0.5*(q.x+q.y*0.12)/hA.x,0.0,1.0))*exp(-ot/(S*1.6)),cs=cos(an); vec3 k=vec3(0.57735); c=max(c*cs+cross(k,c)*sin(an)+k*dot(k,c)*(1.0-cs),0.0); c=mix(c,mix(hD.rgb,hF,smoothstep(0.0,1.0,0.5+0.5*(q.x+q.y*0.3)/(hA.x+0.3*hA.y))),hD.w);
+  if(hG.x>0.0){ float ph=1.15*(1.0-exp(-ot/(S*0.72)))+0.22*sin(atan(q.y/hA.y,q.x/hA.x)*2.0+0.7)+hE.x*0.16; vec3 sp=0.5+0.5*cos(6.2832*(ph+vec3(0.0,0.33,0.67))); c=mix(c,mix(sp*sp,0.5+0.5*sp,0.45*hG.y),hG.x); }
+  c+=dot(c,vec3(0.3333))*0.13;
+  float p=(1.15*exp(-pow(ot/(0.2*S),1.5))+0.5*exp(-ot/(0.5*S)))*exp(-pow(it/(0.13*min(hA.w,1.15)),1.05))*(1.0-smoothstep(reach*0.6,reach,sd));
+  float bu=a*(0.12+0.75*b)*hA.w+1e-3; p*=1.0-0.5*min(a,1.0)*smoothstep(0.0,0.35,sd/bu)*(1.0-smoothstep(0.6,1.05,sd/bu)); float g=hC.w*(1.0+a*(0.1+0.45*b)); vec3 paint=c; c*=p*g*1.5; float pk=max(c.r,max(c.g,c.b)); c=mix(1.0-exp(-c),c*(1.0-exp(-pk))/max(pk,1e-4),0.7);
+  float al=1.0-exp(-1.7*p*g); c=mix(c,min(paint,vec3(1.0))*al,hG.y); al*=hG.y;
+  gl_FragColor=vec4(c*p_fold,hG.y>0.0?al:max(c.r,max(c.g,c.b))); pc_flat=vec4(c,al); pc_aux=vec4(0.0); }`
 const haloMaterial = (fold: { value: number }) =>
   new THREE.ShaderMaterial({
     transparent: true,
@@ -76,6 +90,8 @@ const haloMaterial = (fold: { value: number }) =>
       hC: { value: new THREE.Vector4() },
       hD: { value: new THREE.Vector4() },
       hE: { value: new THREE.Vector3() },
+      hF: { value: new THREE.Vector3() },
+      hG: { value: new THREE.Vector2() },
       p_fold: fold,
     },
     vertexShader:
@@ -91,14 +107,21 @@ function setHalo(r: THREE.ShaderMaterial, h: HaloDef, tex: THREE.Texture | null)
   u.hC.value.set(w.front, w.width, w.amp, tex ? h.power : 0)
   u.hD.value.set(...h.color, h.mix)
   u.hE.value.set(h.hue, h.reach, h.b)
+  u.hF.value.set(...h.color2)
+  u.hG.value.set(h.rainbow, h.body)
+  // one that paints also takes away what is behind it
+  r.blendDst = r.blendDstAlpha = h.body > 0 ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor
 }
+/** The plane between drawn and real, and the light standing on it. */
+const WIREU =
+  'uniform vec4 p_wrA,p_wrL; uniform vec3 p_wrF,p_wrG; vec3 front(float d){ float e=d/p_wrL.w; return p_wrG*(exp(-e*e)+0.22*exp(-abs(e)*0.45)); }'
 /** The model itself: grey, every triangle outlined, and the picture on the display traced. */
-const WIRE = /* glsl */ `${WORLDF} in vec3 vB; uniform sampler2D tex; uniform vec4 rect; uniform vec2 ctr; uniform float p_fold; ${MRT3} ${SDR}
-void main(){ vec3 N=normalize(vWn),V=normalize(cameraPosition-vWp),e=vB/max(fwidth(vB),vec3(1e-6)); float g=0.26*(0.45+0.55*abs(dot(N,V))),l=mix(0.42,1.0,smoothstep(0.2,1.3,min(e.x,min(e.y,e.z))));
-  vec2 q=vLp.xy-ctr; if(rect.w<0.5||vLn.z<0.5) g*=l; else if(sdR(q,rect.xy,rect.z)<0.0){ vec2 uv=q/(2.0*rect.xy)+0.5,s=vec2(0.0016,0.0016*rect.x/rect.y),c=(0.5-abs(fract(q/0.45)-0.5))*0.45/max(fwidth(q),vec2(1e-6));
+const WIRE = /* glsl */ `${WORLDF} in vec3 vB; uniform sampler2D tex; uniform vec4 rect; uniform vec2 ctr; uniform float p_fold; ${WIREU} ${MRT3} ${SDR}
+void main(){ float wd=dot(vWp,p_wrA.xyz)-p_wrA.w; if(wd<0.0) discard; vec3 N=dot(vWn,vWn)>1e-12?normalize(vWn):vec3(0.0,0.0,1.0),V=normalize(cameraPosition-vWp),e=vB/max(fwidth(vB),vec3(1e-6)),g=p_wrF,ln=p_wrL.rgb; float l=smoothstep(0.2,1.3,min(e.x,min(e.y,e.z)));
+  vec2 q=vLp.xy-ctr; if(rect.w<0.5||vLn.z<0.5) g=mix(ln,g,l); else if(sdR(q,rect.xy,rect.z)<0.0){ vec2 uv=q/(2.0*rect.xy)+0.5,s=vec2(0.0016,0.0016*rect.x/rect.y),c=(0.5-abs(fract(q/0.45)-0.5))*0.45/max(fwidth(q),vec2(1e-6));
     float gx=dot(textureLod(tex,uv+vec2(s.x,0),1.0).rgb-textureLod(tex,uv-vec2(s.x,0),1.0).rgb,vec3(1)),gy=dot(textureLod(tex,uv+vec2(0,s.y),1.0).rgb-textureLod(tex,uv-vec2(0,s.y),1.0).rgb,vec3(1));
-    g*=mix(0.72,1.0,smoothstep(0.2,1.3,min(c.x,c.y)))*(1.0-0.8*smoothstep(0.12,0.6,length(vec2(gx,gy)))); }
-  gl_FragColor=vec4(vec3(g)*p_fold,1.0); pc_flat=vec4(vec3(g),1.0); pc_aux=vec4(vVz,speed(),0.0); }`
+    g=mix(mix(g,ln,0.48),g,smoothstep(0.2,1.3,min(c.x,c.y))); g=mix(g,dot(ln,vec3(1))>dot(p_wrF,vec3(1))?ln:ln*0.48,smoothstep(0.12,0.6,length(vec2(gx,gy)))); }
+  g=g*(0.45+0.55*abs(dot(N,V)))+front(wd); gl_FragColor=vec4(g*p_fold,1.0); pc_flat=vec4(g,1.0); pc_aux=vec4(vVz,speed(),0.0); }`
 interface Panel {
   id: string
   slot: number
@@ -262,9 +285,10 @@ export class Raster {
     a: { value: null as THREE.Texture | null },
     res: this.resU,
     cam: { value: new THREE.Vector4(50, 0, 0.5, 1) }, // focus, aperture, tanY, anamorph
+    cat: { value: 0.35 },
   }
   private dof = fsq(
-    `varying vec2 vUv; uniform sampler2D t,f,a; uniform vec2 res; uniform vec4 cam; ${FLAT}
+    `varying vec2 vUv; uniform sampler2D t,f,a; uniform vec2 res; uniform vec4 cam; uniform float cat; ${FLAT}
     float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
     float cocOf(float z){
       if(z>1e4) return 0.0; // the backdrop is a flat picture with its own blur setting, sharp here as in the path tracer
@@ -302,8 +326,10 @@ export class Raster {
         float sZ=textureLod(a,uv,0.0).x;
         float sCoc=cocOf(sZ);
         float sAbs=abs(sCoc);
-        float fg=step(sZ,cZ-0.25)*smoothstep(0.0,1.5,sAbs-r+1.5);
-        float bg=step(cZ-0.25,sZ)*smoothstep(0.0,1.5,cAbs-r+1.5)*smoothstep(0.0,1.0,sAbs+0.35);
+        // towards the corners the barrel of the lens cuts the blur spot, on opposite sides in front of and behind the focus
+        vec2 lp=vec2(cos(ang),sin(ang))*r/maxR,ce=(vUv*2.0-1.0)*cat*0.9;
+        float fg=step(sZ,cZ-0.25)*(1.0-smoothstep(1.04,1.2,length(lp+ce)))*smoothstep(0.0,1.5,sAbs-r+1.5);
+        float bg=step(cZ-0.25,sZ)*(1.0-smoothstep(1.04,1.2,length(ce-lp)))*smoothstep(0.0,1.5,cAbs-r+1.5)*smoothstep(0.0,1.0,sAbs+0.35);
         float w=max(fg,bg);
         if(w>0.001){ sumC+=textureLod(t,uv,0.0)*w; sumF+=textureLod(f,uv,0.0)*w; wSum+=w; }
       }
@@ -311,9 +337,14 @@ export class Raster {
     }`,
     this.dofU
   )
-  private bgU = { t: { value: null as THREE.Texture | null }, tone: this.toneU, fold: this.foldU }
+  private bgU = {
+    t: { value: null as THREE.Texture | null },
+    tone: this.toneU,
+    fold: this.foldU,
+    bow: { value: new THREE.Vector2(0, 1) },
+  }
   private bgMesh = fsq(
-    `varying vec2 vUv; uniform sampler2D t; uniform int tone; uniform float fold; ${MRT3} ${TONE} void main(){ vec3 c=texture2D(t,vUv).rgb; gl_FragColor=vec4(untone(c,tone)*fold,0.0); pc_flat=vec4(c,1.0); pc_aux=vec4(1e5,0.0,0.0,0.0); }`,
+    `varying vec2 vUv; uniform sampler2D t; uniform int tone; uniform float fold; uniform vec2 bow; ${MRT3} ${TONE} void main(){ vec2 U=vUv; if(bow.x!=0.0){ vec2 k=vec2(bow.y,1.0)/sqrt(bow.y*bow.y+1.0),q=(vUv*2.0-1.0)*k*(1.0+bow.x); float R=length(q),r=R; for(int i=0;i<5;i++) r-=(r*(1.0+bow.x*r*r)-R)/max(0.1,1.0+3.0*bow.x*r*r); U=q*(R>1e-5?r/R:1.0)/k*0.5+0.5; } vec3 c=texture2D(t,U).rgb; gl_FragColor=vec4(untone(c,tone)*fold,0.0); pc_flat=vec4(c,1.0); pc_aux=vec4(1e5,0.0,0.0,0.0); }`,
     this.bgU
   )
   private addU = {
@@ -412,10 +443,17 @@ export class Raster {
     fadeCol: { value: new THREE.Vector4(0, 0, 0, 0) },
     fadeSoft: { value: 0.8 },
     fadeOn: { value: 0 },
+    bow: { value: 0 },
+    edges: { value: 0 },
   }
   private fin = fsq(
-    `varying vec2 vUv; uniform sampler2D t,b,b2,f,bg,aux,beh; uniform int tone; uniform float hasBloom,bloomMix,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak,hasBeh,fadeSoft,fadeOn; uniform vec2 tt; uniform vec4 fade,fadeCol; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } if(fadeOn>0.5){ vec2 fq=(vUv-fade.xy)/max(fade.zw,vec2(0.01)); float ff=smoothstep(1.0,1.0+fadeSoft,length(fq)); vec3 fc=fadeCol.w>0.5?fadeCol.rgb:texture2D(bg,vUv).rgb; c*=1.0-ff; fl=mix(fl,fc,ff); } if(hasBloom>0.5){ vec3 g=texture2D(b,vUv).rgb; c+=g*bloomMix+g*vec3(1.0,0.22,0.04)*halo*0.95; if(streak>0.0){ vec3 sk=vec3(0.0); for(int i=-12;i<=12;i++){ float x=float(i)/12.0; sk+=texture2D(b2,clamp(vUv+vec2(x*0.36,0.0),vec2(0.001),vec2(0.999))).rgb*exp(-abs(x)*3.2); } sk/=6.5; c+=vec3(dot(sk,vec3(0.28,0.52,0.20)))*vec3(0.32,0.68,1.0)*streak*0.36+sk*vec3(0.55,0.82,1.0)*streak*0.16; } } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,vUv).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0){ vec2 gp=floor(gl_FragCoord.xy/max(float(textureSize(t,0).y)/1080.0,1.0)); o+=(h1(gp+seed)+h1(gp+seed+17.3)-1.0)*grain*0.09; } o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
+    `varying vec2 vUv; uniform sampler2D t,b,b2,f,bg,aux,beh; uniform int tone; uniform float hasBloom,bloomMix,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak,hasBeh,fadeSoft,fadeOn,bow,edges; uniform vec2 tt; uniform vec4 fade,fadeCol; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  // a bowed picture is enlarged in the middle, so it is read with a sharper filter
+  vec3 crisp(sampler2D s,vec2 u){ vec2 n=vec2(textureSize(s,0)),p=u*n,a=floor(p-0.5)+0.5,f=p-a,w0=f*(-0.5+f*(1.0-0.5*f)),w1=1.0+f*f*(-2.5+1.5*f),w2=f*(0.5+f*(2.0-1.5*f)),w3=f*f*(-0.5+0.5*f),w=w1+w2; vec2 p0=(a-1.0)/n,p3=(a+2.0)/n,m=(a+w2/w)/n;
+    vec3 c=texture2D(s,vec2(m.x,p0.y)).rgb*w.x*w0.y+texture2D(s,vec2(p0.x,m.y)).rgb*w0.x*w.y+texture2D(s,m).rgb*w.x*w.y+texture2D(s,vec2(p3.x,m.y)).rgb*w3.x*w.y+texture2D(s,vec2(m.x,p3.y)).rgb*w.x*w3.y; float k=w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y; return max(c/k,0.0); }
+  vec3 take(sampler2D s,vec2 u,vec2 k,float r){ if(r<0.0004){ if(k==vec2(0.0)) return bow!=0.0?crisp(s,u):texture2D(s,u).rgb; return vec3(texture2D(s,u-k).r,bow!=0.0?crisp(s,u).g:texture2D(s,u).g,texture2D(s,u+k).b); }
+    vec3 c=vec3(0.0); for(int i=0;i<20;i++){ float f=(float(i)+0.5)/20.0,a=float(i)*2.39996; vec2 o=vec2(cos(a)/asp,sin(a))*sqrt(f)*r; c+=vec3(texture2D(s,u+o-k).r,texture2D(s,u+o).g,texture2D(s,u+o+k).b); } return c/20.0; }
+  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)),rn=r2*4.0/(asp*asp+1.0); vec2 U=q*(1.0+bow*rn)/(1.0+bow)+0.5; vec4 c0=texture2D(t,U); vec3 c=c0.rgb,fl=texture2D(f,U).rgb; if(ca>0.0||bow!=0.0||edges>0.0){ vec2 k=q*r2*ca*0.02; float r=edges*0.011*rn*sqrt(rn); c=take(t,U,k,r); fl=take(f,U,k,r); } if(fadeOn>0.5){ vec2 fq=(vUv-fade.xy)/max(fade.zw,vec2(0.01)); float ff=smoothstep(1.0,1.0+fadeSoft,length(fq)); vec3 fc=fadeCol.w>0.5?fadeCol.rgb:texture2D(bg,vUv).rgb; c*=1.0-ff; fl=mix(fl,fc,ff); } if(hasBloom>0.5){ vec3 g=texture2D(b,U).rgb; c+=g*bloomMix+g*vec3(1.0,0.22,0.04)*halo*0.95; if(streak>0.0){ vec3 sk=vec3(0.0); for(int i=-12;i<=12;i++){ float x=float(i)/12.0; sk+=texture2D(b2,clamp(U+vec2(x*0.36,0.0),vec2(0.001),vec2(0.999))).rgb*exp(-abs(x)*3.2); } sk/=6.5; c+=vec3(dot(sk,vec3(0.28,0.52,0.20)))*vec3(0.32,0.68,1.0)*streak*0.36+sk*vec3(0.55,0.82,1.0)*streak*0.16; } } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,U).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0){ vec2 gp=floor(gl_FragCoord.xy/max(float(textureSize(t,0).y)/1080.0,1.0)); o+=(h1(gp+seed)+h1(gp+seed+17.3)-1.0)*grain*0.09; } o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
     this.fU
   )
   private behTex: THREE.CanvasTexture | null = null
@@ -686,6 +724,7 @@ export class Raster {
         rough = Math.max(0.015, m.rough ?? 0.04),
         base = m.color ?? [1, 1, 1],
         u: Record<string, { value: any }> = {
+          ...this.wrU,
           p_trans: this.transU,
           p_gback: this.gbackU,
           p_spe: { value: null },
@@ -729,13 +768,14 @@ export class Raster {
           uniform vec2 p_res;
           uniform float p_clip,p_envRot,p_expo,p_ior,p_rough;
           uniform vec3 p_abs,p_base;
+          ${WIREU}
           ${MRT3}
           ${AREA_SPEC}
           varying vec3 vWp,vWn; varying float vWy,vVz; varying vec4 vCurr,vNext;
           vec3 rotY(vec3 d,float a){ float c=cos(a),s=sin(a); return vec3(d.x*c-d.z*s,d.y,d.x*s+d.z*c); }
           vec3 sampleEnv(vec3 d,float lod){ return textureLod(p_spe,rotY(normalize(d),p_envRot),lod).rgb*p_expo; }
           void main(){
-            if(vWy<p_clip) discard;
+            float wd=dot(vWp,p_wrA.xyz)-p_wrA.w; if(vWy<p_clip||wd>0.0) discard;
             vec3 N=normalize(vWn); if(!gl_FrontFacing) N=-N;
             vec3 V=normalize(cameraPosition-vWp);
             float nv=max(dot(N,V),0.001);
@@ -805,7 +845,7 @@ export class Raster {
             vec3 col=mix(body,refl,fres)+spec+backGlint;
             vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5;
             gl_FragColor=vec4(col,1.0);
-            pc_flat=vec4(0.0,0.0,0.0,1.0);
+            pc_flat=vec4(front(wd),1.0);
             pc_aux=vec4(vVz,vel,1.0);
           }`,
       })
@@ -898,9 +938,12 @@ export class Raster {
       const c2 = m.color2 ?? m.color
       u.c2 = { value: new THREE.Vector3(...c2) }
       u.fs = { value: m.finishScale ?? 1 }
-      const isThin = m.kind === 'thinGlass'
+      const isThin = m.kind === 'thinGlass',
+        glow = !s && !isThin && !panel
       p.onBeforeCompile = sh => {
         for (const q of Object.keys(u)) if (q !== 'slot') sh.uniforms['p_' + q] = u[q]
+        if (hero) Object.assign(sh.uniforms, this.wrU)
+        if (glow) Object.assign(sh.uniforms, this.glowU)
         sh.vertexShader = sh.vertexShader
           .replace(
             '#include <common>',
@@ -917,14 +960,20 @@ export class Raster {
         let f = sh.fragmentShader
           .replace(
             '#include <common>',
-            `#include <common>\nvarying vec3 vLp; varying vec3 vLn; varying float vWy; varying float vVz; ${panel ? '' : 'varying vec3 vWp;'} varying vec4 vCurr,vNext; uniform float p_clip,p_expo; uniform vec3 p_c2; ${MRT3} uniform float p_fs,p_fold,p_mk; uniform sampler2D p_mir; uniform samplerCube p_spe; uniform vec2 p_res; ${s || dec ? 'uniform sampler2D p_tex; uniform vec4 p_rect,p_hole,p_ctr; uniform vec3 p_pp; uniform int p_tone;' : ''} ${s ? PANELPX : ''} ${s ? TONE : ''} ${fin ? NOISE : ''} ${fin === 10 ? TRZ : ''} ${AREA_SPEC} float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }`
+            `#include <common>\nvarying vec3 vLp; varying vec3 vLn; varying float vWy; varying float vVz; ${panel ? '' : 'varying vec3 vWp;'} varying vec4 vCurr,vNext; uniform float p_clip,p_expo; uniform vec3 p_c2; ${MRT3} uniform float p_fs,p_fold,p_mk; uniform sampler2D p_mir; uniform samplerCube p_spe; uniform vec2 p_res; ${s || dec ? 'uniform sampler2D p_tex; uniform vec4 p_rect,p_hole,p_ctr; uniform vec3 p_pp; uniform int p_tone;' : ''} ${hero ? WIREU : ''} ${s ? PANELPX : ''} ${s ? TONE : ''} ${fin ? NOISE : ''} ${fin === 10 ? TRZ : ''} ${glow ? GLOW : ''} ${AREA_SPEC} float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }`
           )
-          .replace('#include <clipping_planes_fragment>', 'if(vWy<p_clip) discard;')
+          .replace(
+            '#include <clipping_planes_fragment>',
+            'if(vWy<p_clip) discard;' + (hero ? ' float wd=dot(vWp,p_wrA.xyz)-p_wrA.w; if(wd>0.0) discard;' : '')
+          )
           .replace('#include <normal_fragment_begin>', FACING)
           .replace(
             '#include <lights_fragment_end>',
             '#include <lights_fragment_end>\nreflectedLight.directSpecular=vec3(0.0);' +
               (m.coat ? ' clearcoatSpecularDirect=vec3(0.0);' : '') +
+              (glow
+                ? ' reflectedLight.directDiffuse+=material.diffuseColor*glowAt(vWp,normalize(transformNormalByInverseViewMatrix(normal,viewMatrix)))*p_expo;'
+                : '') +
               (!s && !isThin
                 ? `\n{ float _gs=1.0-smoothstep(0.06,0.34,roughnessFactor); if(_gs>0.01){ vec3 _wN=normalize(transformNormalByInverseViewMatrix(normal,viewMatrix)); vec3 _wV=normalize(cameraPosition-vWp); vec3 _f0=mix(vec3(0.04),diffuseColor.rgb,metalnessFactor); reflectedLight.directSpecular+=areaSpec(vWp,_wN,_wV,max(0.03,roughnessFactor),_f0)*p_expo*_gs*0.32; } }`
                 : '')
@@ -943,7 +992,7 @@ export class Raster {
           )
         f = f.replace(
           '#include <opaque_fragment>',
-          `#include <opaque_fragment>\npc_flat=vec4(${s ? 'flt' : 'vec3(0.0)'},gl_FragColor.a);\n{ vec2 _vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_aux=vec4(vVz${isThin ? '*0.05' : ''},_vel${isThin ? '*0.05' : ''},${hero ? (isThin ? '0.05' : '1.0') : '0.0'}); }`
+          `#include <opaque_fragment>\npc_flat=vec4(${s ? 'flt' : 'vec3(0.0)'}${hero ? '+front(wd)' : ''},gl_FragColor.a);\n{ vec2 _vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_aux=vec4(vVz${isThin ? '*0.05' : ''},_vel${isThin ? '*0.05' : ''},${hero ? (isThin ? '0.05' : '1.0') : '0.0'}); }`
         )
         if (dec)
           f = f.replace(
@@ -1350,7 +1399,26 @@ export class Raster {
   }
   /** Render `n` sub-frames. `at(i)` supplies the scene for a moment inside the shutter when motion blur is on. */
   render(f: Frame, W: number, H: number, n = 1, at?: (u: number) => Frame, seed = 0) {
-    const gl = this.gl
+    const gl = this.gl,
+      bow = f.cam.distort ?? 0
+    // drawn a little wider, then bowed by the last pass, so the middle keeps its size
+    if (bow) {
+      const wide = (g: Frame): Frame => {
+        const k = 1 + (g.cam.distort ?? 0)
+        return {
+          ...g,
+          cam: {
+            ...g.cam,
+            fovY: 2 * Math.atan(Math.tan(g.cam.fovY / 2) * k),
+            shift: [g.cam.shift[0] / k, g.cam.shift[1] / k],
+          },
+        }
+      }
+      const was = at
+      f = wide(f)
+      if (was) at = u => wide(was(u))
+    }
+    this.bgU.bow.value.set(bow, W / H)
     if (gl.domElement.width !== W || gl.domElement.height !== H) gl.setSize(W, H, false)
     if (!this.rt || this.rt.width !== W || this.rt.height !== H) {
       this.rt?.dispose()
@@ -1434,6 +1502,7 @@ export class Raster {
         this.dofU.f.value = srcF
         this.dofU.a.value = auxT
         this.dofU.cam.value.set(f.cam.focus, f.cam.aperture, Math.tan(f.cam.fovY / 2), f.cam.anamorph)
+        this.dofU.cat.value = f.cam.catEye
         gl.setRenderTarget(this.sum!)
         gl.render(this.dof, quadCam)
       } else if (!doMb) {
@@ -1533,6 +1602,8 @@ export class Raster {
     u.grain.value = G.grain
     u.seed.value = seed % 97
     u.ca.value = G.aberration
+    u.bow.value = bow
+    u.edges.value = f.cam.edges ?? 0
     u.tr.value = f.bg.transparent ? 1 : 0
     u.aux.value = this.rt!.textures[2]
     u.beh.value = this.behOn ? this.behTex : null
@@ -1661,6 +1732,18 @@ export class Raster {
       endMap = fEnd
         ? new Map(fEnd.scene.instances.map((q, k) => [q.id ? q.id + '|' + q.mesh.pos.length : '#' + k, q.matrix]))
         : null
+    this.glows(f)
+    const w = f.cam.wire
+    let nw = 0
+    if (w) {
+      this.wrU.p_wrA.value.set(...w.axis, w.front)
+      this.wrU.p_wrL.value.set(...w.line, w.soft)
+      this.wrU.p_wrF.value.set(...w.fill)
+      this.wrU.p_wrG.value.set(...w.lit)
+    } else {
+      this.wrU.p_wrA.value.set(0, 0, 0, 1e9)
+      this.wrU.p_wrG.value.set(0, 0, 0)
+    }
     f.scene.instances.forEach((ins, i) => {
       let m = this.pool[i]
       if (!m) {
@@ -1705,10 +1788,32 @@ export class Raster {
         p.envMapIntensity = ex
       }
       m.material = ms
-      if (f.cam.wire && !cat && !ins.materials[0].halo) {
+      const part = !!w && w.front > -1e7 && !!(ins.flags & DRAWN)
+      if (w && !part && ins.flags & DRAWN) {
         m.geometry = this.wireGeometry(m.geometry)
         m.material = ins.materials.map(q => this.wire(q))
         hasGlass = false
+      }
+      if (part) {
+        // both are there, cut by the same plane
+        let g = this.drawn[nw]
+        if (!g) {
+          g = this.drawn[nw] = new THREE.Mesh()
+          g.matrixAutoUpdate = g.frustumCulled = false
+          g.userData.endM = new THREE.Matrix4()
+          g.onBeforeRender = () => {
+            this.foldU.value = this.gl.getRenderTarget() === this.rt ? 0 : 1
+            if (this.hasVelU.value > 0.5) this.endMU.value.copy(g!.userData.endM)
+          }
+          this.scene.add(g)
+        }
+        nw++
+        g.visible = true
+        g.geometry = this.wireGeometry(m.geometry)
+        g.material = ins.materials.map(q => this.wire(q))
+        g.matrix.fromArray(ins.matrix)
+        g.matrixWorldNeedsUpdate = true
+        g.userData.endM.fromArray(endMap?.get(ins.id ? ins.id + '|' + ins.mesh.pos.length : '#' + i) ?? ins.matrix)
       }
       m.renderOrder = ins.materials[0].halo ? 5 : 0
       m.castShadow = !cat && !ins.materials.some(q => q.screen?.cutout || q.halo)
@@ -1738,8 +1843,16 @@ export class Raster {
           this.floor!.hide.push(this.pool[i])
       })
     for (let i = f.scene.instances.length; i < this.pool.length; i++) this.pool[i].visible = false
+    for (let i = nw; i < this.drawn.length; i++) this.drawn[i].visible = false
     this.contacts(f)
   }
+  private wrU = {
+    p_wrA: { value: new THREE.Vector4(0, 0, 0, 1e9) },
+    p_wrL: { value: new THREE.Vector4(0, 0, 0, 1) },
+    p_wrF: { value: new THREE.Vector3() },
+    p_wrG: { value: new THREE.Vector3() },
+  }
+  private drawn: THREE.Mesh[] = []
   private wireGeo = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
   private wireGeometry(g: THREE.BufferGeometry) {
     let w = this.wireGeo.get(g)
@@ -1763,6 +1876,7 @@ export class Raster {
             p_endM: this.endMU,
             p_hasVel: this.hasVelU,
             p_fold: this.foldU,
+            ...this.wrU,
             tex: { value: null },
             rect: { value: new THREE.Vector4(0, 0, 0, 0) },
             ctr: { value: new THREE.Vector2() },
@@ -1781,7 +1895,58 @@ export class Raster {
     }
     return r
   }
+  private glowU = {
+    p_sP: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    p_sU: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    p_sV: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    p_sA: { value: null as THREE.Texture | null },
+    p_sB: { value: null as THREE.Texture | null },
+  }
+  /** The two largest lit displays light the scene. */
+  private glows(f: Frame) {
+    const all = f.scene.instances
+        .flatMap(i => {
+          const n = i.materials.findIndex(m => m.screen && !m.screen.cutout),
+            c = n >= 0 ? i.materials[n].screen! : null,
+            k = c ? (c.brightness ?? 1) * (c.glow ?? 0.8) : 0
+          if (!c || k < 0.01 || !this.scr[c.slot]) return []
+          const M = i.matrix,
+            s = Math.hypot(M[0], M[1], M[2])
+          return [{ c, k, M, z: this.faceZ(i.mesh, n), area: c.w * c.h * s * s * k }]
+        })
+        .sort((a, b) => b.area - a.area),
+      U = this.glowU
+    for (let j = 0; j < 2; j++) {
+      const q = all[j]
+      if (!q) {
+        U.p_sP.value[j].set(0, 0, 0, 0)
+        continue
+      }
+      const { c, M, z } = q,
+        x = c.cx ?? 0,
+        y = c.cy ?? 0
+      U.p_sP.value[j].set(
+        M[0] * x + M[4] * y + M[8] * z + M[12],
+        M[1] * x + M[5] * y + M[9] * z + M[13],
+        M[2] * x + M[6] * y + M[10] * z + M[14],
+        q.k
+      )
+      U.p_sU.value[j].set((M[0] * c.w) / 2, (M[1] * c.w) / 2, (M[2] * c.w) / 2, 0)
+      U.p_sV.value[j].set((M[4] * c.h) / 2, (M[5] * c.h) / 2, (M[6] * c.h) / 2, 0)
+      U[j ? 'p_sB' : 'p_sA'].value = this.scr[c.slot]
+    }
+  }
   private zOf = new WeakMap<MeshData, number>()
+  /** How far forward the display in slot `n` of a mesh sits. */
+  private faceZ(m: MeshData, n: number) {
+    let z = this.zOf.get(m)
+    if (z === undefined) {
+      z = -1e9
+      for (let t = 0; t < m.mat.length; t++) if (m.mat[t] === n) z = Math.max(z, m.pos[m.idx[t * 3] * 3 + 2])
+      this.zOf.set(m, z)
+    }
+    return z
+  }
   /** Lit screens whose device has other moving parts. */
   private panels(f: Frame): Panel[] {
     const o: Panel[] = []
@@ -1794,13 +1959,7 @@ export class Raster {
       const n = i.materials.findIndex(m => m.screen && !m.screen.cutout)
       if (n < 0) continue
       const c = i.materials[n].screen!
-      let z = this.zOf.get(i.mesh)
-      if (z === undefined) {
-        z = -1e9
-        for (let t = 0; t < i.mesh.mat.length; t++)
-          if (i.mesh.mat[t] === n) z = Math.max(z, i.mesh.pos[i.mesh.idx[t * 3] * 3 + 2])
-        this.zOf.set(i.mesh, z)
-      }
+      const z = this.faceZ(i.mesh, n)
       o.push({
         id: i.id,
         slot: c.slot,

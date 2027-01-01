@@ -4,6 +4,18 @@ import codemodeDts from './codemode.d.ts?raw'
 import { compileFilm, DEVICE_NAMES, FilmError, findMedia, LOOKS, type Film } from './film'
 import { buildRecipe, RECIPES, type RecipeOpts } from './recipes'
 import { LOOK_SYSTEMS } from './sdk.mjs'
+import {
+  effectRef,
+  effectsText,
+  pathOf,
+  readEffect,
+  readFollow,
+  type FollowSpec,
+  type FxSpec,
+  type Key3,
+} from './effects'
+import { FX, fxPath, paramAt } from '../core/fx'
+import { listen } from '../core/follow'
 import { MOVES } from '../core/moves'
 import { contactSheet, shotTimes } from './look'
 import { encodeFrames, engineAt, frameBlob, frameKey } from './frames'
@@ -19,6 +31,7 @@ import { SETS } from '../engine/sets'
 import { FONTS } from '../fonts'
 import { EASES } from '../core/ease'
 import { INTROS } from '../core/overlays'
+import { TEXT_MATERIALS } from '../core/textmat'
 import { TEMPLATES } from '../core/templates'
 import { stage } from '../core/stage'
 export interface FileRef {
@@ -63,6 +76,8 @@ const outline = (d: Doc) => ({
     .map(l => ({ path: 'light:' + l.id, name: l.name, az: l.az, el: l.el, power: l.power })),
   camera: d.cam,
   look: d.grade,
+  effects: effectsOn(d),
+  follow: d.follow,
   animated: Object.fromEntries(Object.entries(d.tracks).map(([k, v]) => [k, v.length])),
   sound: d.audio.map(a => library.get(a.media)?.meta.name),
 })
@@ -90,6 +105,40 @@ function doubts(f: Film, d: Doc) {
   )
     w.push('Every shot starts from the same camera position.')
   return w
+}
+/** What is switched on, in the words that change it. */
+const effectsOn = (d: Doc) => {
+  const o: Record<string, Record<string, number | string>> = {}
+  const add = (name: string, f: (typeof FX)[number], screen: string) => {
+    const at = (k: string) =>
+        fxPath(
+          f,
+          f.params.find(p => p.key === k)!,
+          screen
+        ),
+      live = f.params.some(
+        p => d.tracks[fxPath(f, p, screen)]?.length || d.follow?.some(q => q.path === fxPath(f, p, screen))
+      )
+    if (
+      !live &&
+      !(f.main === 'amount'
+        ? Number(getProp(d, at('amount'))) > 0
+        : f.params.some(p => getProp(d, at(p.key)) !== p.def))
+    )
+      return
+    o[name] = Object.fromEntries(
+      f.params.map(p => {
+        const q = fxPath(f, p, screen)
+        return [p.key, d.tracks[q]?.length ? `${d.tracks[q].length} keys` : getProp(d, q)]
+      })
+    )
+  }
+  for (const f of FX)
+    if (f.on === 'picture') add(f.id, f, '')
+    else
+      for (const v of d.devices)
+        for (const s of Object.keys(v.screens).slice(0, 1)) add(`${v.id}.${f.id}`, f, `dev:${v.id}/screens/${s}`)
+  return o
 }
 const RUN: Record<string, (a: Args) => Promise<unknown>> = {
   async guide({ topic }) {
@@ -122,10 +171,14 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
       list(RIGS, r => `${r.id}: ${r.name}. ${r.note}`),
       '\n# Looks',
       list(Object.entries(LOOKS), ([k, v]) => `${k}: ${v.note}`),
+      '\n# Effects (`effects` in a film, `effects` in `set`). Every number can be keyframed',
+      effectsText(),
       '\n# Eases',
       list(Object.entries(EASES), ([k, v]) => `${k}: ${v.name}`),
       '\n# Title animations',
       list(INTROS as unknown as string[][], q => `${q[0]}: ${q[1]}`),
+      '\n# Text materials (`titles[i].material`)',
+      list(TEXT_MATERIALS, m => `${m.id} (${m.group}): ${m.name} — ${m.note}`),
       '\n# Fonts',
       FONTS.join(', ') + '. Any installed font works too.',
       '\n# Templates',
@@ -155,6 +208,7 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
       if (e instanceof FilmError) throw new Error('The film has mistakes:\n' + e.problems.map(p => '- ' + p).join('\n'))
       throw e
     }
+    const unsure = await listen(d)
     const was = app().doc
     if (was.shots && was.name === d.name) d.id = was.id
     await openDoc(d, true)
@@ -164,7 +218,7 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
       size: `${d.w}x${d.h}`,
       seconds: d.duration,
       shots: d.shots!.map((s, i) => `${i + 1}. ${s.name}, ${s.start.toFixed(2)} to ${s.end.toFixed(2)}`),
-      check: [...doubts(film, d), ...(await review(d))],
+      check: [...(unsure ? [unsure] : []), ...doubts(film, d), ...(await review(d))],
     }
   },
   async look(a) {
@@ -184,20 +238,63 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
   async notes() {
     return review(app().doc)
   },
-  async get({ path, time }) {
+  async get({ path: name, time }) {
     const d = app().doc
-    if (!path) return outline(d)
+    if (!name) return outline(d)
+    const path = pathOf(d, name)
     const t = time ?? app().time,
       v = getProp(evalDoc(d, t), path)
     if (v === undefined)
       throw new Error(`Nothing is stored at "${path}". Call get without a path to see what there is.`)
     return { path, time: t, value: v, keys: d.tracks[path]?.map(k => [k.t, k.v, k.e]) }
   },
-  async set({ values = {}, keys = {}, note }) {
+  async set({ values: V = {}, keys: K = {}, effects = {}, follow, note }) {
     const d = app().doc,
-      bad = [...Object.keys(values), ...Object.keys(keys)].filter(p => !resolvePath(d, p))
+      wrong: string[] = [],
+      err = (at: string, s: string) => {
+        wrong.push(`${at}: ${s}`)
+      },
+      values: Args = {},
+      keys: Args = {}
+    for (const p in V) values[pathOf(d, p)] = V[p]
+    for (const p in K) keys[pathOf(d, p)] = K[p]
+    for (const n in effects) {
+      const r = effectRef(d, n)
+      if (typeof r === 'string') {
+        err(n, r)
+        continue
+      }
+      for (const [p, v] of readEffect(r.fx, effects[n] as FxSpec, n, err)) {
+        const at = fxPath(r.fx, p, r.screen)
+        if (!Array.isArray(v)) values[at] = v
+        else if (Array.isArray(v[0])) keys[at] = (v as Key3[]).map(([t, x, e]) => [t, x, e ?? 'smooth'])
+        else err(`${n}.${p.key}`, 'Outside a film, write keys as [[seconds, value, ease], …].')
+      }
+    }
+    // effects were checked above, in their own words
+    for (const [p, v] of [
+      ...Object.entries(V).map(([p, v]) => [pathOf(d, p), v]),
+      ...Object.entries(K).flatMap(([p, k]) => (k as any[]).map((q: any) => [pathOf(d, p), q[1]])),
+    ]) {
+      const q = paramAt(p as string)
+      if (q?.min !== undefined && typeof v === 'number' && (v < q.min || v > q.max!))
+        err(p as string, `${v} is outside ${q.min} to ${q.max} (${q.note}).`)
+    }
+    const fl = follow && (follow as FollowSpec[]).map((f, i) => readFollow(d, f, `follow[${i}]`, err)).filter(f => !!f)
+    if (wrong.length) throw new Error('Nothing was changed:\n' + [...new Set(wrong)].map(w => '- ' + w).join('\n'))
+    const bad = [...Object.keys(values), ...Object.keys(keys)].filter(p => !resolvePath(d, p))
     if (bad.length) throw new Error(`No such property: ${bad.join(', ')}`)
+    let heard: Doc['heard'], unsure: string | undefined
+    if (fl) {
+      const q = { ...d, follow: fl }
+      unsure = await listen(q)
+      heard = q.heard
+    }
     edit(q => {
+      if (fl) {
+        q.follow = fl
+        if (heard) q.heard = heard
+      }
       for (const p in values) {
         delete q.tracks[p]
         const r = resolvePath(q, p)!
@@ -209,7 +306,11 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
           .sort((x: any, y: any) => x.t - y.t)
     })
     if (note) toast(note)
-    return 'Changed ' + [...Object.keys(values), ...Object.keys(keys)].join(', ')
+    return (
+      'Changed ' +
+      [...Object.keys(values), ...Object.keys(keys), ...(fl ? ['follow'] : [])].join(', ') +
+      (unsure ? '. ' + unsure : '')
+    )
   },
   async use_template({ id }) {
     if (!TEMPLATES.some(t => t.id === id))

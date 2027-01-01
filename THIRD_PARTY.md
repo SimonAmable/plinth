@@ -6,6 +6,7 @@ textures, HDRIs or photographs from anyone else are included.
 | What | Licence | Used for |
 |---|---|---|
 | three | MIT | Realtime renderer |
+| @paper-design/shaders | Apache-2.0 | Liquid Metal, Heatmap and Gem Smoke text materials |
 | oidn-webgpu, with Intel Open Image Denoise weights (`public/weights`) | MIT, Apache-2.0 | Denoising in Studio |
 | manifold-3d | Apache-2.0 | Solid modelling of the devices |
 | earcut | ISC | Triangulating outlines |

@@ -61,7 +61,7 @@ export class BackdropImage {
       if (!this.c || this.c.width !== w || this.c.height !== h) this.c = new OffscreenCanvas(w, h)
       const g = this.c.getContext('2d')!
       paintBackdrop(g, w, h, f.bg, img)
-      if (behind) drawOverlays(g, d, f, t, w, h, true)
+      if (behind) drawOverlays(g, d, f, t, w, h, true, this.c)
       for (const q of this.targets) q.setBackdropImage(this.c)
     }
     f.bg = { ...f.bg, kind: 'image', blur: 0 }

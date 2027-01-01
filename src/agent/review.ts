@@ -1,5 +1,6 @@
 import { compose, project, apply, sizeOf, standing, type Frame, type Panel } from '../core/compose'
-import { evalDoc, type Doc } from '../core/doc'
+import { evalDoc, getProp, type Doc } from '../core/doc'
+import { FX } from '../core/fx'
 import { Shooter } from '../core/exporter'
 import { drawOverlays } from '../core/overlays'
 import { library } from '../core/media'
@@ -93,6 +94,29 @@ const inkOf = (c: string) => {
   const d = g.getImageData(0, 0, 1, 1).data
   return lum(d[0], d[1], d[2])
 }
+/** Whether an effect changes enough between two moments to hold the eye. */
+const glows = (a: Doc, b: Doc, dt: number) =>
+  FX.some(f =>
+    f.params.some(p => {
+      if (p.min === undefined) return false
+      const far = (x: unknown, y: unknown) =>
+        Math.abs((Number(x ?? p.def) || 0) - (Number(y ?? p.def) || 0)) > 0.04 * dt * (p.max! - p.min!)
+      if (f.on === 'picture') return far(getProp(a, p.path), getProp(b, p.path))
+      return b.devices.some(v => {
+        if (v.hidden) return false
+        const was = a.devices.find(q => q.id === v.id)
+        return Object.keys(v.screens).some(k => {
+          const s = v.screens[k] as any,
+            r = was?.screens[k] as any
+          return (s[fieldOf(f.id)] || r?.[fieldOf(f.id)]) && far(r?.[p.path], s[p.path])
+        })
+      })
+    })
+  )
+const fieldOf = (id: string) => {
+  const f = FX.find(q => q.id === id)!
+  return f.params.find(p => p.key === f.main)!.path
+}
 /** `pixels` also renders a small frame per shot and title, for light and contrast. */
 export async function review(d: Doc, pixels = false): Promise<string[]> {
   const S = stage!,
@@ -158,7 +182,10 @@ export async function review(d: Doc, pixels = false): Promise<string[]> {
     let still = 0
     for (let k = 1; k < N; k++) {
       const dt = Q[k].t - Q[k - 1].t
-      still = shift(Q[k - 1], Q[k]) < 0.004 * dt && !acts(Q[k]) && !Q[k].titles.length ? still + dt : 0
+      still =
+        shift(Q[k - 1], Q[k]) < 0.004 * dt && !acts(Q[k]) && !glows(Q[k - 1].e, Q[k].e, dt) && !Q[k].titles.length
+          ? still + dt
+          : 0
       if (still > 2) {
         say(`nothing moves for over 2 s, up to ${Q[k].t.toFixed(1)} s. Add a slow move or shorten it.`)
         break
@@ -260,6 +287,28 @@ export async function review(d: Doc, pixels = false): Promise<string[]> {
         if (dark / n > 0.93) list.push(`${p.shot}: ${pct(dark / n)} of the frame is black at ${p.t.toFixed(1)} s.`)
         if (burnt / n > 0.5)
           list.push(`${p.shot}: ${pct(burnt / n)} of the frame is burnt out at ${p.t.toFixed(1)} s. Lower the light.`)
+        // a halo made for the other kind of stage
+        const rim: number[] = []
+        for (let y = 0; y < H; y += 4)
+          for (let x = 0; x < W; x += 4)
+            if (x < W * 0.06 || x > W * 0.94 || y < H * 0.06 || y > H * 0.94) {
+              const k = (y * W + x) * 4
+              rim.push(lum(all[k], all[k + 1], all[k + 2]))
+            }
+        rim.sort((a, c) => a - c)
+        const stage = rim[rim.length >> 1]
+        for (const v of evalDoc(d, p.t).devices)
+          for (const s of v.hidden ? [] : Object.values(v.screens))
+            if ((s.halo ?? 0) > 0.15) {
+              if (stage > 0.45 && (s.haloBody ?? 0) < 0.5)
+                list.push(
+                  `${p.shot}: the halo of ${v.name || v.id} adds light to a pale stage, where it hardly shows. Use the style "pearl".`
+                )
+              if (stage < 0.03 && (s.haloBody ?? 0) > 0.5)
+                list.push(
+                  `${p.shot}: the halo of ${v.name || v.id} is made for pale stages and looks chalky on a dark one. Try "screen" or "ice".`
+                )
+            }
         continue
       }
       const q = at(p.t)

@@ -27,6 +27,7 @@ struct TU {
   pX: vec3f, pAspect: f32,
   pY: vec3f, pShiftX: f32,
   pZ: vec3f, pShiftY: f32,
+  bow: vec2f, pad: vec2f,
 };
 @group(0) @binding(0) var<uniform> U: TU;
 @group(0) @binding(1) var<storage, read_write> col: array<vec4f>;
@@ -45,8 +46,9 @@ struct TU {
   let d0 = depth[i];
   let uv = (vec2f(g.xy) + 0.5) / vec2f(U.size);
   let ndc = uv * 2.0 - 1.0;
-  let sx = (ndc.x + U.shiftX) * U.tanY * U.aspect;
-  let sy = (-ndc.y + U.shiftY) * U.tanY;
+  let an = U.aspect * U.aspect + 1.0; let bow = 1.0 + U.bow.x * (ndc.x * ndc.x * U.aspect * U.aspect + ndc.y * ndc.y) / an;
+  let sx = (ndc.x * bow + U.shiftX) * U.tanY * U.aspect;
+  let sy = (-ndc.y * bow + U.shiftY) * U.tanY;
   let rd = normalize(U.camX * sx + U.camY * sy + U.camZ);
   var puv = uv;
   if (d0 > 0.0 && d0 < 1e8) {
@@ -56,7 +58,8 @@ struct TU {
     if (pz > 0.1) {
       let px = dot(q, U.pX) / (pz * U.pTanY * U.pAspect) - U.pShiftX;
       let py = dot(q, U.pY) / (pz * U.pTanY) - U.pShiftY;
-      puv = vec2f(px * 0.5 + 0.5, 0.5 - py * 0.5);
+      let R = sqrt((px * px * U.aspect * U.aspect + py * py) / an); var r = R; for (var k = 0; k < 5; k++) { r -= (r * (1.0 + U.bow.y * r * r) - R) / max(0.1, 1.0 + 3.0 * U.bow.y * r * r); } let s = select(1.0, r / R, R > 1e-5);
+      puv = vec2f(px * s * 0.5 + 0.5, 0.5 - py * s * 0.5);
     }
   }
   if (puv.x < 0.0 || puv.x >= 1.0 || puv.y < 0.0 || puv.y >= 1.0) { outCol[i] = vec4f(c0, 1.0); return; }
@@ -177,14 +180,17 @@ export const finalWGSL =
   toneWGSL +
   VS +
   /* wgsl */ `
-struct F { size: vec2f, tone: u32, transparent: f32, bloom: f32, vignette: f32, grain: f32, ca: f32, temp: f32, tint: f32, contrast: f32, sat: f32, seed: f32, halation: f32, lift: f32, streak: f32 };
+struct F { size: vec2f, tone: u32, transparent: f32, bloom: f32, vignette: f32, grain: f32, ca: f32, temp: f32, tint: f32, contrast: f32, sat: f32, seed: f32, halation: f32, lift: f32, streak: f32, edges: f32, p0: f32, p1: f32, p2: f32 };
 @group(0) @binding(0) var<uniform> U: F; @group(0) @binding(1) var src: texture_2d<f32>; @group(0) @binding(2) var blo: texture_2d<f32>; @group(0) @binding(3) var smp: sampler; @group(0) @binding(4) var fla: texture_2d<f32>;
 fn h1(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn gn(p: vec2f) -> f32 { return (h1(p) + h1(p + 17.3) + h1(p + 41.7) + h1(p + 91.1)) * 0.5 - 1.0; }
+fn take(s0: texture_2d<f32>, uv: vec2f, k: vec2f, r: f32) -> vec3f { // the corners lose sharpness, each colour from its own place
+  if (r < 0.0004) { return vec3f(textureSampleLevel(s0, smp, uv - k, 0.0).r, textureSampleLevel(s0, smp, uv, 0.0).g, textureSampleLevel(s0, smp, uv + k, 0.0).b); }
+  var c = vec3f(0.0); for (var i = 0; i < 20; i++) { let f = (f32(i) + 0.5) / 20.0; let a = f32(i) * 2.39996; let o = vec2f(cos(a) * U.size.y / U.size.x, sin(a)) * sqrt(f) * r; c += vec3f(textureSampleLevel(s0, smp, uv + o - k, 0.0).r, textureSampleLevel(s0, smp, uv + o, 0.0).g, textureSampleLevel(s0, smp, uv + o + k, 0.0).b); } return c / 20.0; }
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let q = v.uv - 0.5; let asp = U.size.x / U.size.y; let r2 = dot(q * vec2f(asp, 1.0), q * vec2f(asp, 1.0));
   var c0 = textureSampleLevel(src, smp, v.uv, 0.0); var c = c0.rgb; var fl = textureSampleLevel(fla, smp, v.uv, 0.0).rgb;
-  if (U.ca > 0.0) { let k = q * r2 * U.ca * 0.02; c.r = textureSampleLevel(src, smp, v.uv - k, 0.0).r; c.b = textureSampleLevel(src, smp, v.uv + k, 0.0).b; fl.r = textureSampleLevel(fla, smp, v.uv - k, 0.0).r; fl.b = textureSampleLevel(fla, smp, v.uv + k, 0.0).b; }
+  if (U.ca > 0.0 || U.edges > 0.0) { let k = q * r2 * U.ca * 0.02; let rn = r2 * 4.0 / (asp * asp + 1.0); let r = U.edges * 0.011 * rn * sqrt(rn); c = take(src, v.uv, k, r); fl = take(fla, v.uv, k, r); }
   let b = textureSampleLevel(blo, smp, v.uv, 0.0).rgb; c += b * U.bloom + b * vec3f(1.0, 0.28, 0.08) * U.halation;
   if (U.streak > 0.0) { var k = vec3f(0.0); for (var i = -14; i <= 14; i++) { let x = f32(i) / 14.0; let w = exp(-abs(x) * 3.6); k += textureSampleLevel(blo, smp, v.uv + vec2f(x * abs(x) * 0.42, 0.0), 0.0).rgb * w; } let e = max(k - vec3f(0.25), vec3f(0.0)); c += vec3f(dot(e, vec3f(0.3, 0.5, 0.2))) * vec3f(0.42, 0.68, 1.0) * U.streak * 0.02 + e * U.streak * 0.008; }
   if (U.vignette > 0.0) { let vg = mix(1.0, pow(1.0 / (1.0 + r2 * 1.6), 2.0), U.vignette); c *= vg; fl *= vg; }
