@@ -699,6 +699,8 @@ export class PathTracer {
         targetSubmitMs: 40,
       })
       this.dn.set(f, p)
+      // a failed download is tried again next time
+      p.catch(() => this.dn.delete(f))
     }
     return p
   }
@@ -829,7 +831,7 @@ export class PathTracer {
     if (!useDn) this.resolve()
     const f = new Float32Array(48),
       u = new Uint32Array(f.buffer),
-      kinds = { color: 0, linear: 1, radial: 2, image: 3, mesh: 4, none: 5 } as const
+      kinds = { color: 0, linear: 1, radial: 2, image: 3, mesh: 4, none: 5, env: 0, paper: 0 } as const
     u.set(
       [
         this.size.w,

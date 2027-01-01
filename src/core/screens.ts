@@ -1,10 +1,14 @@
 import type { Doc, DeviceItem, ScreenItem, Clip } from './doc'
 import { ease } from './ease'
-import { library, readyPictures, type Drawable } from './media'
+import { library, readyPictures, type Drawable, type Media } from './media'
 import { DECAL_SLOT, deviceById, keyboardDecal, screensOf } from '../engine/devices/library'
 import { KEYS } from '../engine/devices/computers'
-import { desktop, drawDemo, drawNotice } from './demo'
+import { desktop, drawDemo, drawNotice, wearing, type Skin } from './demo'
+import { darkDemo, drawApp } from './demoapps'
 import { models } from './compose'
+import { envIds, restoreEnv } from './hdr'
+import { paperDef } from './papers'
+import { paperCanvas } from './backdrop'
 import { drawScreenFx, screenFxOf } from './screenfx'
 /** Turns clips, chrome and fills into the pixels on each display, and only re-uploads what changed. */
 export interface ScreenTarget {
@@ -24,7 +28,10 @@ export class Screens {
   private targetSig = new WeakMap<ScreenTarget, string[]>()
   private decal?: OffscreenCanvas
   /** Longest side of a screen texture. */ max = 2048
-  constructor(private targets: ScreenTarget[]) {}
+  constructor(
+    private targets: ScreenTarget[],
+    private find: (id: string) => Media | undefined = id => library.get(id)
+  ) {}
   addTarget(t: ScreenTarget) {
     this.targets.push(t)
     this.targetSig.set(t, [])
@@ -77,6 +84,10 @@ export class Screens {
       t,
       exact
     )
+    for (const id of envIds(d)) {
+      const p = restoreEnv(id)
+      if (p) jobs.push(p)
+    }
     const dest = only ? [only] : this.targets
     const all = this.list(d),
       last = all.findIndex(q => this.slots.get(q.key) === DECAL_SLOT - 1)
@@ -86,9 +97,9 @@ export class Screens {
       const it = s.dev.screens[s.id],
         act = s.layer ? [] : activeClips(it, t),
         fr = s.layer
-          ? [library.get(s.layer.media)?.frame(0, exact) ?? null]
+          ? [this.find(s.layer.media)?.frame(0, exact) ?? null]
           : act.map(a => {
-              const m = library.get(a.c.media)
+              const m = this.find(a.c.media)
               if (m?.meta.kind === 'code') {
                 const [W, H] = s.land ? [s.px[1], s.px[0]] : s.px,
                   r = contentRect(it, W, H),
@@ -126,6 +137,8 @@ export class Screens {
                   it.status,
                   it.scroll.toFixed(4),
                   it.demo,
+                  it.wall,
+                  it.wall && frameId(library.get(it.wall)?.bitmap),
                   it.title,
                   it.note,
                 ].join()
@@ -152,7 +165,7 @@ export class Screens {
               W = h
               H = w
             }
-            drawScreen(g, W, H, it, act, f, t, s.dev)
+            wearing(skinOf(it?.wall), () => drawScreen(g, W, H, it, act, f, t, s.dev))
           }
         }
         const c = this.canv[slot],
@@ -184,6 +197,17 @@ export class Screens {
     this.wet = []
     this.targetSig = new WeakMap()
   }
+}
+/** A phone app on a laptop, or the other way round, would be unreadable: each shape gets one that fits. */
+const appFor = (id: string, w: number, h: number) => (w > h ? 'app:board' : id === 'app:board' ? 'app:money' : id)
+/** Wallpaper of a display: one that ships with the app, or a picture from the library. */
+const skinOf = (id?: string): Skin | null => {
+  const m = id ? library.get(id)?.bitmap : undefined
+  return m
+    ? { key: id! + frameId(m), draw: () => m }
+    : paperDef(id)
+      ? { key: id!, draw: (w, h) => paperCanvas(id!, w, h) }
+      : null
 }
 /** Size of a display in centimetres. */
 const rectOf = (v: DeviceItem, id: string): { w: number; h: number } => {
@@ -252,6 +276,10 @@ function drawScreen(
       const pale = it.demo === 'notice-light'
       drawNotice(g, W, H, it.title ?? 'Notification', it.note ?? 'Your film is ready', pale)
       statusBar(g, W, H, false)
+    } else if (it?.demo?.startsWith('app:') && !dev.def.startsWith('watch')) {
+      const id = appFor(it.demo, W, H)
+      drawApp(g, W, H, id, it.scroll)
+      if (W / H < 0.6) statusBar(g, W, H, darkDemo(id))
     } else drawDemo(g, W, H, dev.def, it?.scroll ?? 0)
     return
   }
@@ -301,7 +329,8 @@ function drawScreen(
   if (!act.length) {
     g.save()
     g.translate(x, y)
-    drawDemo(g, w, h, 'site', it.scroll)
+    if (it.demo?.startsWith('app:')) drawApp(g, w, h, appFor(it.demo, w, h), it.scroll)
+    else drawDemo(g, w, h, 'site', it.scroll)
     g.restore()
   }
   act.forEach((a, i) => {

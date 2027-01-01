@@ -38,14 +38,29 @@ function glyph(g: G, n: Glyph, cx: number, cy: number, s: number, col = '#fff', 
 }
 /** Folds of blue glass, and the same picture blurred for panels to look through. Kept, because every panel asks for it. */
 const walls = new Map<string, [OffscreenCanvas, OffscreenCanvas]>()
+export interface Skin {
+  key: string
+  draw(w: number, h: number): CanvasImageSource & { width: number; height: number }
+}
+let skin: Skin | null = null
+/** Draws with another picture behind everything: desktop, lock screen and the glass on top of them. */
+export function wearing(s: Skin | null, f: () => void) {
+  skin = s
+  try {
+    f()
+  } finally {
+    skin = null
+  }
+}
 function wall(W: number, H: number) {
-  const k = W + 'x' + H
+  const k = W + 'x' + H + (skin?.key ?? '')
   let r = walls.get(k)
   if (r) return r
   const c = new OffscreenCanvas(W, H),
     g = c.getContext('2d')!,
     m = Math.hypot(W, H),
-    a = g.createLinearGradient(0, 0, W * 0.5, H)
+    a = g.createLinearGradient(0, 0, W * 0.5, H),
+    own = skin?.draw(W, H)
   a.addColorStop(0, '#0a2463')
   a.addColorStop(0.45, '#1f63d6')
   a.addColorStop(0.8, '#6fb9f5')
@@ -53,12 +68,19 @@ function wall(W: number, H: number) {
   g.fillStyle = a
   g.fillRect(0, 0, W, H)
   // each fold is a wide disc: bright along its rim, clear towards its middle
-  for (const [x, y, rad, lit, dark] of [
-    [1.15, 0.3, 0.5, 0.34, 0.3],
-    [-0.15, 0.62, 0.46, 0.4, 0.26],
-    [1.05, 0.86, 0.44, 0.5, 0.2],
-    [0.12, 1.12, 0.4, 0.62, 0.16],
-  ]) {
+  if (own) {
+    const s = Math.max(W / own.width, H / own.height)
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(own, (W - own.width * s) / 2, (H - own.height * s) / 2, own.width * s, own.height * s)
+  }
+  for (const [x, y, rad, lit, dark] of own
+    ? []
+    : [
+        [1.15, 0.3, 0.5, 0.34, 0.3],
+        [-0.15, 0.62, 0.46, 0.4, 0.26],
+        [1.05, 0.86, 0.44, 0.5, 0.2],
+        [0.12, 1.12, 0.4, 0.62, 0.16],
+      ]) {
     const cx = x * W,
       cy = y * H,
       R = rad * m,

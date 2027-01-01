@@ -15,7 +15,7 @@ const V = [
 ]
 await withPage(
   async p => {
-    await p.goto('http://127.0.0.1:5199/?template=hero')
+    await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/?template=hero')
     await p.waitForFunction('window.plinth?.stage?.pt', null, { timeout: 30000 })
     const ids = await p.evaluate(() => plinth.DEVICES.map(q => q.id))
     for (const id of ids.filter(i => !only || only.split(',').includes(i))) {
@@ -34,7 +34,7 @@ await withPage(
               az: V[i][0],
               el: V[i][1],
               ty: 40,
-              tz: id === 'watch-46' ? -2.3 : 0,
+              tz: id.startsWith('watch') ? -2.3 : 0,
               dist: ((R / 0.8) * 100) / 36,
             })
             P.applyRig(d, 'catalog')

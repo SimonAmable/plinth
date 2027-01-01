@@ -468,7 +468,7 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
       .map(l =>
         softbox({
           name: l.name,
-          az: l.az + d.rig.rotate,
+          az: l.az + d.rig.rotate + (l.env ? (d.rig.envTurn ?? 0) : 0),
           el: l.el,
           dist: l.dist * r,
           target: c,
@@ -509,9 +509,10 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
             )
           }),
         }
-  env.gain = d.rig.ambient * d.rig.intensity * (em ? 1.4 : 1)
-  env.rotation = d.rig.rotate * D
-  env.visible = d.rig.envVisible && !!em && !opts.transparent
+  env.gain = (em ? (d.rig.envLevel ?? d.rig.ambient * 1.4) : d.rig.ambient) * d.rig.intensity
+  env.rotation = (d.rig.rotate + (em ? (d.rig.envTurn ?? 0) : 0)) * D
+  // the place itself is painted into the backdrop (core/frame.ts), so both renderers show the same one
+  env.visible = false
   const k = d.cam,
     panel = (id: string) => {
       for (const [n, p] of panels) if (n.startsWith(id + '/')) return p
@@ -602,15 +603,22 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
     world.set(o.id, M)
   }
   const b = d.bg,
+    place_ = (b.kind === 'env' || d.rig.envVisible) && d.set.kind === 'none',
     bg: Backdrop = {
-      kind: b.kind,
+      kind: place_ ? (em ? 'env' : 'color') : b.kind === 'env' ? 'color' : b.kind,
       colors: [b.c0, b.c1, b.c2, b.c3].map(srgb),
       angle: b.angle,
       spread: b.spread,
       blur: b.blur,
+      fit: b.fit,
+      zoom: b.zoom,
+      sat: b.sat,
+      dim: b.dim,
+      ox: b.ox,
+      oy: b.oy,
       shadow: d.shadow.kind === 'none' ? 0 : d.shadow.strength,
       shadowTint: srgb(d.shadow.tint),
-      transparent: opts.transparent || b.kind === 'none',
+      transparent: opts.transparent || (b.kind === 'none' && !place_),
       fade:
         b.fade > 0
           ? (() => {

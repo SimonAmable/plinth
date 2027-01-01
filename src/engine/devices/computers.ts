@@ -439,6 +439,7 @@ export interface WatchSpec {
   r: number
   px: [number, number]
   active: [number, number, number]
+  /** scalloped band: how deep, and how far apart */ rib?: [number, number]
 }
 export const watch46: WatchSpec = { w: 39, h: 46, t: 9.7, r: 12.6, px: [416, 496], active: [32.6, 38.9, 9.4] }
 export function watchCase(s: WatchSpec): MeshData {
@@ -519,14 +520,152 @@ export function watchCase(s: WatchSpec): MeshData {
   parts.push(...carve(body, cut))
   return finish(parts)
 }
+const shift = (r: Raw, x: number) => xf(r, T(x, 0, 0))
+/** Flat crystal behind a raised titanium lip, with the crown and side button set in a guard. 49 x 44 mm including the guard. */
+export const ultra49: WatchSpec = {
+  w: 41.6,
+  h: 49,
+  t: 12,
+  r: 13.4,
+  px: [422, 514],
+  active: [32.9, 40.05, 9.1],
+  rib: [0.62, 7.4],
+}
+export function ultraCase(s: WatchSpec): MeshData {
+  const o = rrect(s.w, s.h, s.r, 0.55, 30),
+    Z = s.t / 2,
+    parts: Raw[] = [],
+    cut: Raw[] = []
+  const body = sweep(
+    o,
+    slab({ z0: -Z, z1: Z, r0: 4.4, rd0: 4.2, r1: 1.5, rd1: 1.15, n: 16, sq: 2.1, bulge: 0.25 }),
+    'frame'
+  )
+  // the crystal is flat and sits a hair below the lip that protects it
+  parts.push(sweep(offset(o, -1.95), slab({ z0: Z - 1.6, z1: Z - 0.14, r1: 0.16, n: 4 }), 'screen'))
+  cut.push(pocket(offset(o, -1.85), Z - 1.7, Z, 'gasket', 0.16))
+  parts.push(
+    xf(
+      sweep(circle(15, 96), slab({ z0: 0, z1: 1.3, r1: 1.1, rd1: 7, n: 12 }), 'islandGlass', { bottom: false }),
+      mul(RY(Math.PI), T(0, 0, Z - 0.1))
+    )
+  )
+  // right side: along the edge, across it, outwards
+  const side = (x: number, y: number, z = -0.3): M4 =>
+      mul(T((x * s.w) / 2, y, z), RY((x * Math.PI) / 2), RZ((x * Math.PI) / 2)),
+    top = 2.35,
+    gM = side(1, 1.2)
+  const well = (o: Outline, depth: number, slot = 'gap') =>
+    sweep(
+      o,
+      facets([
+        [0, top - depth],
+        [0, top - 0.12],
+        [0.12, top],
+        [0.12, top + 3],
+      ]),
+      slot
+    )
+  const guard = sweep(rrect(31, 8.9, 3.9, 0.45, 18), slab({ z0: -1.6, z1: top, r1: 0.95, rd1: 0.8, n: 8 }), 'frame'),
+    CY = 8.2,
+    BY = -6.6
+  // a tool turned by the side frame has its first axis pointing down the case on one side and up on the other
+  const up = gM[1] > 0 ? 1 : -1
+  for (const p of carve(guard, [
+    well(circle(5.15, 84, up * CY, 0), 3.2),
+    shift(well(stadium(13.3, 5.5, 18), 1.3), up * BY),
+  ]))
+    parts.push(xf(p, gM))
+  cut.push(xf(well(circle(5.15, 84, up * CY, 0), 3.6), gM))
+  parts.push(
+    xf(
+      shift(
+        sweep(stadium(12.8, 5.0, 20), slab({ z0: 0.6, z1: top + 0.22, r1: 0.5, rd1: 0.6, n: 8 }), 'button'),
+        up * BY
+      ),
+      gM
+    )
+  )
+  // crown: 24 deep, rounded teeth, a painted ring and a flat cap
+  const teeth: [number, number][] = []
+  for (let i = 0; i < 360; i++) {
+    const a = (i / 360) * Math.PI * 2,
+      r = 4.5 + 0.42 * Math.min(0.5, Math.cos(a * 24))
+    teeth.push([Math.cos(a) * r, Math.sin(a) * r])
+  }
+  const cM = mul(gM, T(up * CY, 0, 0))
+  parts.push(
+    xf(
+      sweep(poly(teeth), slab({ z0: -0.9, z1: top + 1.15, r1: 0.55, rd1: 0.5, n: 8 }), 'crown', { bottom: false }),
+      cM
+    ),
+    xf(
+      lathe(
+        facets([
+          [3.75, top + 1.152],
+          [3.7, top + 1.2],
+          [3.28, top + 1.2],
+          [3.24, top + 1.15],
+        ]),
+        'orange',
+        72,
+        { bottom: false, top: false }
+      ),
+      cM
+    ),
+    xf(
+      lathe(
+        facets([
+          [3.24, top + 1.15],
+          [3.18, top + 1.24],
+          [0.01, top + 1.24],
+        ]),
+        'crownCap',
+        72,
+        { bottom: false, top: false }
+      ),
+      cM
+    ),
+    xf(
+      lathe(
+        facets([
+          [0.5, top + 0.01],
+          [0.01, top + 0.01],
+        ]),
+        'hole',
+        24,
+        { bottom: false, top: false }
+      ),
+      mul(gM, T(up * 1.35, 0, 0))
+    )
+  )
+  // left side: action button between two speaker slots
+  const aM = side(-1, 0)
+  const slotCut = (w: number, h: number, depth: number, slot: string) =>
+    sweep(
+      stadium(w, h, 16),
+      facets([
+        [0, -depth],
+        [0, 0.15],
+        [0.1, 0.25],
+        [0.1, 3],
+      ]),
+      slot
+    )
+  cut.push(xf(slotCut(13.4, 4.1, 1.1, 'gap'), aM))
+  parts.push(xf(sweep(stadium(13, 3.7, 20), slab({ z0: -0.9, z1: 0.62, r1: 0.45, n: 8 }), 'orange'), aM))
+  for (const y of [-12.6, 12.6]) cut.push(xf(slotCut(4.6, 1.15, 2, 'hole'), side(-1, y)))
+  parts.push(...carve(body, cut))
+  return finish(parts)
+}
 /** Moulded sport band following a worn loop: flush at the lugs, easing to the strap width, flat enough underneath to stand on. */
 export function watchBand(s: WatchSpec): MeshData {
-  const n = 220,
+  const n = s.rib ? 720 : 220,
     m = 9,
     pos: number[] = [],
     nrm: number[] = [],
     idx: number[] = [],
-    y0 = s.h / 2 - 1.5,
+    y0 = s.h / 2 - (s.rib ? 3.6 : 1.5), // tucked in further where the case corners fall away
     W = s.w / 2 - 6.1,
     D = 51,
     by = s.h / 2 + 4.8
@@ -566,14 +705,26 @@ export function watchBand(s: WatchSpec): MeshData {
       k = Math.min(len[i], len[N] - len[i]),
       e = Math.exp(-((k / 11) ** 2)),
       w = 11.6 + (W - 11.6) * e,
-      h = 1.25 + 0.75 * e,
-      r = h * 0.86
+      // scallops: rounded crests with narrow valleys, fading out where the band meets the case
+      u = s.rib ? (Math.PI * k) / s.rib[1] : 0,
+      c0 = Math.abs(Math.sin(u)),
+      rb = s.rib ? s.rib[0] * (1 - Math.min(1, e * 1.6)) : 0,
+      h = 1.25 + 0.75 * e + rb * (Math.sqrt(c0 + 0.02) * 1.5 - 0.5),
+      dir = len[i] < len[N] / 2 ? 1 : -1,
+      dh = s.rib
+        ? (dir * rb * 0.75 * Math.cos(u) * Math.sign(Math.sin(u) || 1) * (Math.PI / s.rib[1])) / Math.sqrt(c0 + 0.02)
+        : 0,
+      ty = (b[0] - a[0]) / l,
+      tz = (b[1] - a[1]) / l,
+      r = Math.min(h, 1.25 + 0.75 * e) * 0.86
     for (const [sx, c, sy, q] of ring) {
       const x = sx * (w - r) + c * r,
         y = sy * (h - r) + q * r,
         crown = 0.16 * (1 - (x / w) ** 2) * sy
       pos.push(x, pts[i][0] + ny * (y + crown), pts[i][1] + nz * (y + crown))
-      nrm.push(c, ny * q, nz * q)
+      const g = -dh * Math.abs(q),
+        nl = Math.hypot(c, q, g) || 1
+      nrm.push(c / nl, (ny * q + ty * g) / nl, (nz * q + tz * g) / nl)
     }
   }
   const M = ring.length

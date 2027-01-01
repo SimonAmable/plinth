@@ -13,7 +13,7 @@ import { app } from '../core/store'
 import { stage } from '../core/stage'
 import { ensureFont } from '../fonts'
 /** Long Studio renders keep every finished frame on disk. A frame is named after everything that shapes it, so edits only cost the frames they touch. */
-export const LOOK_VERSION = 6
+export const LOOK_VERSION = 7
 function hash(s: string) {
   let a = 0xdeadbeef,
     b = 0x41c6ce57
@@ -54,7 +54,11 @@ export function frameKey(d: Doc, t: number, o: { w: number; h: number; spp: numb
           .filter(l => !l.hidden && l.start <= t && l.end >= t)
           .map(l => ({ ...l, start: r(t - l.start), end: r(l.end - t) })),
         hand:
-          e.cam.hand || e.devices.some(v => !v.hidden && Object.values(v.screens).some(s => s.melt && s.meltFlow))
+          e.cam.hand ||
+          // moves by itself: a drifting wallpaper, a film behind the scene
+          (e.bg.kind === 'paper' && e.bg.speed) ||
+          e.bg.kind === 'image' ||
+          e.devices.some(v => !v.hidden && Object.values(v.screens).some(s => s.melt && s.meltFlow))
             ? r(t)
             : 0,
       }

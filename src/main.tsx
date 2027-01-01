@@ -365,6 +365,9 @@ function App() {
 /** Scripting surface used by the command line tool and tests. */
 import { applyRig, RIGS } from './engine/rigs'
 import { SETS } from './engine/sets'
+import { ENVS } from './engine/environments'
+import { PAPERS } from './core/papers'
+import { leavePlace, putPaper, putPlace, showPlace } from './core/place'
 import { DEVICES } from './engine/devices/library'
 import { useSet as putSet } from './core/templates'
 import { restY } from './core/compose'
@@ -378,6 +381,12 @@ const api = {
   applyRig,
   RIGS,
   SETS,
+  ENVS,
+  PAPERS,
+  putPlace,
+  putPaper,
+  showPlace,
+  leavePlace,
   DEVICES,
   putSet,
   restY,

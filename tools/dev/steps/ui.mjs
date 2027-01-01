@@ -257,7 +257,7 @@ export default async ({ p, c, settle, shot }) => {
     await step('reload restores project', async () => {
       const n = (await D()).id
       await p.waitForTimeout(1200)
-      await p.goto('http://127.0.0.1:5199/')
+      await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/')
       await p.waitForFunction('window.plinth?.stage?.ready && plinth.app().doc.devices.length', null, {
         timeout: 15000,
       })

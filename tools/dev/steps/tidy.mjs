@@ -12,10 +12,10 @@ export default async ({ p }) => {
           q.onsuccess = () => r(q.result.map(x => [x.doc.name, x.thumb?.size ?? 0, x.t]).sort((a, b) => b[2] - a[2]))
         })
       })
-  await S(() => plinth.applyTemplate('noir'))
+  await S(() => plinth.applyTemplate('city'))
   await p.waitForTimeout(700)
   const a = (await n()).length
-  for (const t of ['desk', 'clay', 'palm']) {
+  for (const t of ['duo', 'trio', 'palm']) {
     await S(t => plinth.applyTemplate(t), t)
     await p.waitForTimeout(500)
   }
@@ -26,7 +26,7 @@ export default async ({ p }) => {
     })
   )
   await p.waitForTimeout(2500)
-  await S(() => plinth.applyTemplate('word'))
+  await S(() => plinth.applyTemplate('pair'))
   await p.waitForTimeout(2500)
   const c = await n()
   console.log(a, b, c.length, a === b && c.length === a + 1 ? 'ok   tidy' : 'FAIL tidy', JSON.stringify(c.slice(0, 2)))

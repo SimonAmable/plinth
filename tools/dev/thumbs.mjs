@@ -1,14 +1,22 @@
-// node tools/dev/thumbs.mjs t|d|s|l [from] [count]   renders library thumbnails into public/thumbs with the app's own exporter
+// node tools/dev/thumbs.mjs t|f|d|s|l|w [from] [count] [ids]   renders library thumbnails into public/thumbs with the app's own exporter. f is the small film a template plays under the pointer, w the wallpapers
 import fs from 'node:fs'
 import { withPage } from './chrome.mjs'
 const [kind = 't', from = '0', count = '99', only] = process.argv.slice(2)
 fs.mkdirSync('public/thumbs', { recursive: true })
 await withPage(
   async p => {
-    await p.goto('http://127.0.0.1:5199/?template=hero')
+    await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/?template=hero')
     await p.waitForFunction('window.plinth?.stage?.pt', null, { timeout: 30000 })
     const ids = await p.evaluate(
-      k => ({ t: plinth.TEMPLATES, d: plinth.DEVICES, s: plinth.SETS, l: plinth.RIGS })[k].map(q => q.id),
+      k =>
+        ({
+          t: plinth.TEMPLATES,
+          f: plinth.TEMPLATES,
+          w: plinth.PAPERS,
+          d: plinth.DEVICES,
+          s: plinth.SETS,
+          l: plinth.RIGS,
+        })[k].map(q => q.id),
       kind
     )
     for (const id of ids.slice(+from, +from + +count).filter(i => !only || only.split(',').includes(i))) {
@@ -33,10 +41,11 @@ await withPage(
               fit = (d, hh, f) => {
                 d.cam.dist = ((hh / f) * d.cam.focal) / 27
               }
-            if (kind === 't') {
+            if (kind === 't' || kind === 'f') {
               const T = P.TEMPLATES.find(q => q.id === id)
               d = T.make()
               t = T.at ?? 3
+              if (d.bg.kind === 'none' && d.set.kind === 'none') Object.assign(d.bg, { kind: 'color', c0: '#e6e6e8' })
               if (d.w > d.h) {
                 w = Math.round((480 * (d.w / d.h)) / (4 / 3))
                 h = 360
@@ -61,21 +70,20 @@ await withPage(
                     ]
                   : [
                       dev(id, {
-                        ry: id === 'watch-46' ? 22 : -22,
+                        ry: id.startsWith('watch') ? 22 : -22,
                         ...(id === 'iphone-duo' ? { params: { open: 128 }, ry: -8 } : {}),
-                        ...(id === 'watch-46' ? { ground: true } : {}),
+                        ...(id.startsWith('watch') ? { ground: true } : {}),
                       }),
                     ]
-              const H =
-                id === 'watch-46'
-                  ? 5.4
-                  : id === 'macbook-pro-14'
-                    ? 23
-                    : id === 'studio-display'
-                      ? 48
-                      : id === 'card'
-                        ? 10
-                        : s[1]
+              const H = id.startsWith('watch')
+                ? s[1] * (id === 'watch-46' ? 0.93 : 1.02)
+                : id === 'macbook-pro-14'
+                  ? 23
+                  : id === 'studio-display'
+                    ? 48
+                    : id === 'card'
+                      ? 10
+                      : s[1]
               d.cam.ty = H * 0.47
               if (id === 'macbook-pro-14') {
                 d.cam.el = 14
@@ -119,21 +127,28 @@ await withPage(
               d.devices = [dev('iphone-18-pro', { ry: 156, color: 0 })]
               fit(d, 15, 0.6)
             }
+            if (kind === 'w') {
+              d = base()
+              P.putPaper(d, id)
+              d.cam.ty = 1e4
+            }
+            const film = kind === 'f',
+              k = film ? 336 / w : 1
             const b = await P.runJob(
               {
-                kind: 'still',
-                w,
-                h,
-                engine: 'studio',
-                spp: 96,
+                kind: film ? 'video' : 'still',
+                w: Math.round((w * k) / 2) * 2,
+                h: Math.round((h * k) / 2) * 2,
+                engine: film || kind === 'w' ? 'realtime' : 'studio',
+                spp: film ? 8 : 96,
                 transparent: false,
                 still: 'webp',
                 video: 'mp4',
-                fps: 30,
+                fps: 24,
                 from: 0,
-                to: 1,
-                bitrate: 1,
-                blur: false,
+                to: film ? Math.min(8, d.duration) : 1,
+                bitrate: 0.5,
+                blur: film,
                 audio: false,
                 time: t,
               },
@@ -147,7 +162,10 @@ await withPage(
           },
           [kind, id]
         )
-      fs.writeFileSync(`public/thumbs/${kind}-${id}.webp`, Buffer.from(b, 'base64'))
+      fs.writeFileSync(
+        kind === 'f' ? `public/thumbs/t-${id}.mp4` : `public/thumbs/${kind}-${id}.webp`,
+        Buffer.from(b, 'base64')
+      )
       console.log(id, Date.now() - t0)
     }
   },

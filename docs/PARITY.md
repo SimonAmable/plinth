@@ -9,7 +9,7 @@ app.rotato.app and edit.rotato.app (signed in), and hands-on use of app.mockrock
 | # | Capability | Rotato | Plinth |
 |---|---|---|---|
 | 1 | Drag, drop or paste image/video onto a device | yes | verified |
-| 2 | Phones, tablets, laptops, desktops, watches, foldables, TV, wall display (60+ on web) | yes | verified for 12 devices. **No TV or wall display**; chosen for accuracy over number |
+| 2 | Phones, tablets, laptops, desktops, watches, foldables, TV, wall display (60+ on web) | yes | verified for 13 devices. **No TV or wall display**; chosen for accuracy over number |
 | 3 | Device colours, custom colour, clay per device | yes | verified |
 | 4 | Generic devices, plain screen ("universal") | yes | verified: "Any phone" with adjustable size and corners, "Floating screen" |
 | 5 | Multi-device scenes, duplicate, replace device in place | yes | verified |
@@ -19,18 +19,18 @@ app.rotato.app and edit.rotato.app (signed in), and hands-on use of app.mockrock
 | 9 | Custom 3D model import | yes | verified, GLB. A mesh named "screen" becomes a live display |
 | 10 | Timeline: camera, per device, per property timing, easing | yes | verified, every animatable value has its own track and curve |
 | 11 | Jump cuts, holds, snapping, copy/save/load keyframes | yes | verified: hold ease for cuts, snapping, copy and paste, save as a reusable move |
-| 12 | Animation presets and templates (50+) | yes | 53 moves, each a block to stretch, reverse and strengthen, and 31 templates |
+| 12 | Animation presets and templates (50+) | yes | 53 moves, each a block to stretch, reverse and strengthen, and 19 templates that play with your own screens when pointed at |
 | 13 | Screen clips: several media in sequence, trim, scroll a tall image | yes | verified, plus transitions between clips |
 | 13b | Live code on a display (HTML, React, Tailwind) | no | verified, in Chrome |
 | 14 | Desktop and browser chrome around the screen content | yes | verified, browser and desktop window |
 | 15 | Exploded design layers | Figma only | verified, from separate images. No Figma link |
 | 16 | 2D text and images, text backgrounds, entrance presets | yes | verified, 8 entrances |
 | 17 | 3D labels attached to a device | yes | verified: pinned callouts and solid 3D type that sits in the light |
-| 18 | Backgrounds: colour, gradient, image, video, environment, transparent | yes | verified, picture and transparent included. **No video backdrop** |
+| 18 | Backgrounds: colour, gradient, image, video, environment, transparent | yes | verified: 12 wallpapers (also for desktops and lock screens), colour, gradient, picture, video, 10 environments, sets, transparent. Size, position, blur, saturation and dimming on each |
 | 19 | Brand colour extraction | yes | verified, taken from the screenshot |
 | 20 | Fade device into the background | yes | verified |
 | 21 | Shadows: styles, intensity, softness, offset | yes | verified, from real lights |
-| 22 | Reflection environments, rotate reflections, custom image | yes | verified: placeable lights, light rotation, own HDR image |
+| 22 | Reflection environments, rotate reflections, custom image | yes | verified: 10 built-in environments or your own JPG, PNG or HDR, strength, reflections turned on their own, shown behind or not, plus placeable lights |
 | 23 | Camera: orbit, pan, tilt, roll, perspective, DSLR controls | yes | verified |
 | 24 | Depth of field, animated focus, motion blur | yes | verified, sampled through a real lens and shutter |
 | 25 | Realtime renderer + path traced preview, stills and movies | Mac Premium | verified, path traced stills **and** video in the browser |

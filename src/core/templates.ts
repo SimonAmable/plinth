@@ -1,5 +1,7 @@
 import type { DeviceItem, Doc, Overlay } from './doc'
 import { newDevice, newDoc, newOverlay, newScreen, resolvePath } from './doc'
+import { putPaper, putPlace } from './place'
+import { ENV } from '../engine/environments'
 import { fxById, fxPath, fxStyle } from './fx'
 import { applyRig } from '../engine/rigs'
 import { SETS } from '../engine/sets'
@@ -46,6 +48,11 @@ interface B {
   ex?: number
   grade?: Partial<Doc['grade']>
   bg?: Partial<Doc['bg']>
+  /** wallpaper, with changes */ paper?: [string, Partial<Doc['bg']>?]
+  /** environment, shown behind unless `show` is false */ place?: [
+    string,
+    { show?: boolean; turn?: number; level?: number }?,
+  ]
   shadow?: Partial<Doc['shadow']>
   level?: number
   turn?: number
@@ -69,6 +76,9 @@ const build = (name: string, b: B) => (): Doc => {
   d.rig.intensity = b.level ?? 1
   d.rig.rotate = b.turn ?? 0
   useSet(d, b.set, b.so)
+  if (b.place) putPlace(d, ENV + b.place[0], { show: true, ...b.place[1] })
+  if (b.paper) putPaper(d, ...b.paper)
+  if (b.place || b.paper) Object.assign(d.bg, b.bg)
   d.exposure = b.ex ?? 0
   Object.assign(d.grade, b.grade)
   if (b.fit) fit(d, ...b.fit)
@@ -78,13 +88,16 @@ const build = (name: string, b: B) => (): Doc => {
     writeKeys(
       d,
       p
-        .replace(/dev:(\d)/, (_, i) => 'dev:' + d.devices[+i].id)
-        .replace(/ov:(\d)/, (_, i) => 'ov:' + d.overlays[+i].id),
+        .replace(/dev:(\d+)/, (_, i) => 'dev:' + d.devices[+i].id)
+        .replace(/ov:(\d+)/, (_, i) => 'ov:' + d.overlays[+i].id),
       k.map(([t, v, e]) => ({ t, v, ...(e ? { e } : {}) }))
     )
   return d
 }
 const P = 'iphone-18-pro'
+/** A phone or laptop with an invented app on it. */
+const ap = (def: string, demo: string, o: Partial<DeviceItem> = {}, s: Parameters<typeof newScreen>[0] = {}) =>
+  dv(def, { screens: { main: newScreen({ demo: 'app:' + demo, ...s }) }, ...o })
 /** Put a ready-made effect on, with settings of your own on top. */
 const wear = (d: Doc, id: string, style: string, screen = '', more: Record<string, number | string> = {}) => {
   const f = fxById(id)!,
@@ -120,167 +133,342 @@ export const TEMPLATES: Template[] = [
     make: build('Quiet hero', {
       rig: 'daylight',
       set: 'cyc',
-      so: { color: '#d6cfc4' },
+      so: { color: '#cdd3c6' },
       cam: { ty: 7, az: 4, el: 5, focal: 90, fstop: 4 },
       fit: [15, 0.84],
       ex: 0.12,
-      dev: [dv(P, { ry: -30 })],
+      dev: [ap(P, 'money', { ry: -30 })],
       moves: [['orbit', 0, 6]],
     }),
   },
   {
-    id: 'launch',
-    name: 'Launch film',
-    note: 'Four shots, cut together',
+    id: 'trio',
+    name: 'Floating trio',
+    note: 'Three screens drift over silk',
     kind: 'Motion',
-    at: 11.4,
-    make: build('Launch film', {
-      dur: 12,
-      rig: 'overhead',
-      set: 'gloss',
-      so: { color: '#212226' },
-      ex: 0.85,
-      cam: { tx: -5.9, ty: 7.1, az: 4, el: 4, focal: 100, fstop: 5.6 },
-      dev: [dv(P, { ry: -24, color: 2 })],
-      ov: [
-        newOverlay('text', {
-          text: 'Say hello to\nyour new app',
-          align: 'left',
-          size: 104,
-          weight: 600,
-          width: 0.42,
-          x: 0.29,
-          y: 0.46,
-          tracking: -0.012,
-          leading: 1.04,
-          intro: 'words',
-          start: 8.7,
-          introDur: 1,
-        }),
+    at: 4,
+    make: build('Floating trio', {
+      dur: 8,
+      rig: 'catalog',
+      set: 'none',
+      paper: ['silk', { speed: 0.5 }],
+      place: ['studio', { show: false, level: 0.8 }],
+      shadow: { kind: 'none' },
+      cam: { tx: 0, ty: 7.4, az: -12, el: 2, roll: -4, focal: 70, fstop: 5.6, focus: 1 },
+      fit: [15, 0.74],
+      dev: [
+        ap(P, 'travel', { x: 0, y: 7.6, z: 3, ry: -6, color: 1 }),
+        ap(P, 'money', { x: -9.4, y: 5.6, z: -3, ry: 20, rz: 5, color: 2 }),
+        ap(P, 'chat', { x: 9.4, y: 9.4, z: -3, ry: -22, rz: 5, color: 0 }),
       ],
       keys: [
         [
           'cam/az',
           [
-            [0, 112, [0.2, 0.62, 0.58, 0.9]],
-            [2.8, 164, 'hold'],
-            [2.833, -96, [0.2, 0.62, 0.58, 0.9]],
-            [4.9, -58, 'hold'],
-            [4.933, 34, 'linear'],
-            [7.9, 14, 'hold'],
-            [7.933, -12, [0.2, 0.62, 0.58, 0.9]],
-            [12, 5],
-          ],
-        ],
-        [
-          'cam/el',
-          [
-            [0, 20, [0.2, 0.62, 0.58, 0.9]],
-            [2.8, 8, 'hold'],
-            [2.833, 5, 'linear'],
-            [4.9, 14, 'hold'],
-            [4.933, 7, 'hold'],
-            [7.933, 4],
-          ],
-        ],
-        [
-          'cam/tx',
-          [
-            [0, -0.4, 'hold'],
-            [2.833, 0, 'hold'],
-            [7.933, -5.9],
-          ],
-        ],
-        [
-          'cam/ty',
-          [
-            [0, 12.5, 'hold'],
-            [2.833, 9.4, 'inout'],
-            [4.9, 11.6, 'hold'],
-            [4.933, 8.6, 'linear'],
-            [7.9, 7.6, 'hold'],
-            [7.933, 7.1],
+            [0, -16, 'flow'],
+            [8, 14],
           ],
         ],
         [
           'cam/dist',
           [
-            [0, 43, [0.2, 0.62, 0.58, 0.9]],
-            [2.8, 31, 'hold'],
-            [2.833, 30, 'linear'],
-            [4.9, 35, 'hold'],
-            [4.933, 74, 'linear'],
-            [7.9, 66, 'hold'],
-            [7.933, 104, [0.2, 0.62, 0.58, 0.9]],
-            [12, 85],
+            [0, 80, 'flow'],
+            [8, 66],
           ],
         ],
         [
-          'cam/focus',
+          'dev:0/y',
           [
-            [0, 1.2, 'hold'],
-            [2.833, 0],
+            [0, 7.3, 'flow'],
+            [4, 8, 'flow'],
+            [8, 7.3],
           ],
         ],
         [
-          'cam/fstop',
+          'dev:1/y',
           [
-            [0, 7, 'hold'],
-            [2.833, 18, 'hold'],
-            [7.933, 5.6],
+            [0, 6.2, 'flow'],
+            [3.4, 5.2, 'flow'],
+            [8, 6.3],
           ],
         ],
         [
-          'rig/rotate',
+          'dev:2/y',
           [
-            [0, 150, [0.2, 0.62, 0.58, 0.9]],
-            [2.8, 196, 'hold'],
-            [2.833, -120, 'linear'],
-            [4.9, -60, 'hold'],
-            [4.933, 0, 'hold'],
-            [7.933, -60, [0.2, 0.62, 0.58, 0.9]],
-            [12, 0],
+            [0, 8.8, 'flow'],
+            [4.6, 10, 'flow'],
+            [8, 9],
           ],
         ],
         [
-          'dev:0/ry',
+          'dev:1/ry',
           [
-            [0, 0, 'hold'],
-            [7.933, -212, 'glide'],
-            [10.6, -24],
+            [0, 26, 'flow'],
+            [8, 14],
           ],
         ],
         [
-          'dev:0/screens/main/scroll',
+          'dev:2/ry',
           [
-            [4.933, 0, 'hold'],
-            [5.4, 0, 'inout'],
-            [7.6, 1, 'hold'],
-            [7.933, 0],
+            [0, -14, 'flow'],
+            [8, -26],
           ],
         ],
       ],
     }),
   },
   {
-    id: 'noir',
-    name: 'Out of black',
-    note: 'Rim lights find the edges',
+    id: 'wall',
+    name: 'Wall of screens',
+    note: 'Twelve phones on a slant, columns sliding past each other',
+    kind: 'Motion',
+    at: 3.5,
+    make: build('Wall of screens', {
+      dur: 8,
+      rig: 'daylight',
+      set: 'none',
+      bg: { kind: 'linear', c0: '#dcd8f5', c1: '#f6ddd2', angle: 60 },
+      shadow: { kind: 'wall', strength: 0.6, distance: 1.6 },
+      cam: { tx: -3, ty: 8, tz: 0, az: -24, el: 20, roll: -20, focal: 60, fstop: 11 },
+      fit: [22, 0.94],
+      dev: ['fit', 'travel', 'money', 'chat', 'music', 'chat', 'travel', 'fit', 'money', 'fit', 'music', 'travel'].map(
+        (a, i) =>
+          ap(
+            P,
+            a,
+            { x: ((i % 4) - 1.5) * 8.3, y: 8 + (((i / 4) | 0) - 1) * 16.4, z: 0, color: [2, 0, 1, 0][i % 4] },
+            a === 'travel' && i > 3 ? { scroll: 1 } : {}
+          )
+      ),
+      keys: [
+        ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i): [string, [number, number, Ease?][]] => {
+          const y = 8 + (((i / 4) | 0) - 1) * 16.4,
+            k = i % 2 ? 5 : -5
+          return [
+            'dev:' + i + '/y',
+            [
+              [0, y - k, 'flow'],
+              [8, y + k],
+            ],
+          ]
+        }),
+        [
+          'cam/az',
+          [
+            [0, -28, 'flow'],
+            [8, -14],
+          ],
+        ],
+      ],
+    }),
+  },
+  {
+    id: 'macro',
+    name: 'Into the screen',
+    note: 'So close the pixels show, then back out',
+    kind: 'Motion',
+    at: 2.8,
+    make: build('Into the screen', {
+      dur: 8,
+      rig: 'noir',
+      set: 'none',
+      paper: ['rose', { dim: 0.32, blur: 5 }],
+      shadow: { kind: 'none' },
+      cam: { tx: -1.4, ty: 8.6, tz: 0.4, az: 34, el: 6, roll: -6, focal: 90, fstop: 11 },
+      ex: 0.4,
+      grade: { bloom: 0.35, grain: 0.3 },
+      dev: [ap(P, 'music', { color: 0 }, { pixels: 1 })],
+      keys: [
+        [
+          'cam/az',
+          [
+            [0, 42, 'flow'],
+            [3, 30, 'flow'],
+            [5, 14, 'flow'],
+            [8, -14],
+          ],
+        ],
+        [
+          'cam/el',
+          [
+            [0, 12, 'flow'],
+            [3, 4, 'flow'],
+            [8, 3],
+          ],
+        ],
+        [
+          'cam/roll',
+          [
+            [0, -11, 'flow'],
+            [4, -3, 'flow'],
+            [8, 0],
+          ],
+        ],
+        [
+          'cam/tx',
+          [
+            [0, -2.4, 'flow'],
+            [3, 1.4, 'flow'],
+            [5.6, 0],
+            [8, 0],
+          ],
+        ],
+        [
+          'cam/ty',
+          [
+            [0, 9.8, 'flow'],
+            [3, 5.4, 'flow'],
+            [5.6, 7.3],
+            [8, 7.4],
+          ],
+        ],
+        [
+          'cam/dist',
+          [
+            [0, 11, 'flow'],
+            [3, 12, 'cine'],
+            [6, 86, 'flow'],
+            [8, 78],
+          ],
+        ],
+        [
+          'dev:0/screens/main/scroll',
+          [
+            [0, 0, 'linear'],
+            [8, 1],
+          ],
+        ],
+      ],
+    }),
+  },
+  {
+    id: 'duo',
+    name: 'Laptop and phone',
+    note: 'The same product on two screens, at dusk',
     kind: 'Motion',
     at: 5,
-    make: build('Out of black', {
-      rig: 'noir',
-      set: 'gloss',
-      so: { color: '#2c2d31' },
-      cam: { ty: 6.6, az: -8, el: 3, focal: 100, fstop: 4 },
-      fit: [15, 0.78],
-      dev: [dv(P, { ry: 34 })],
-      ex: 0.7,
-      moves: [
-        ['sweep', 0, 5],
-        ['wake', 1.2, 1.4],
-        ['push', 0, 6],
+    make: build('Laptop and phone', {
+      dur: 7,
+      rig: 'daylight',
+      set: 'none',
+      place: ['dusk'],
+      cam: { tx: 5.6, ty: 9.6, az: -14, el: 7, focal: 60, fstop: 5.6 },
+      fit: [23, 0.72],
+      dev: [
+        ap(
+          'macbook-pro-14',
+          'board',
+          { ry: 8, x: 0, color: 1 },
+          { chrome: 'browser', url: 'yourapp.com', brightness: 0.86 }
+        ),
+        ap(P, 'money', { x: 17.5, z: 11, ry: -16, color: 1 }),
       ],
+      moves: [['open', 0.2, 2.4]],
+      keys: [
+        [
+          'cam/az',
+          [
+            [0, -30, 'cine'],
+            [7, 2],
+          ],
+        ],
+        [
+          'cam/dist',
+          [
+            [0, 100, 'cine'],
+            [7, 88],
+          ],
+        ],
+        [
+          'dev:1/ry',
+          [
+            [0, 150, 'hold'],
+            [1.4, 150, 'settle'],
+            [3.6, -16],
+          ],
+        ],
+      ],
+    }),
+  },
+  {
+    id: 'city',
+    name: 'City lights',
+    note: 'Night by the river, neon along the metal',
+    kind: 'Motion',
+    at: 6.2,
+    make: build('City lights', {
+      dur: 7,
+      rig: 'noir',
+      set: 'none',
+      place: ['city', { level: 0.6 }],
+      shadow: { strength: 0.5 },
+      bg: { blur: 4.2 },
+      cam: { ty: 7.2, az: -24, el: -3, roll: 5, focal: 70, fstop: 4 },
+      fit: [15, 0.8],
+      grade: { bloom: 0.3, grain: 0.25 },
+      dev: [ap(P, 'fit', { ry: 4, color: 0 }, { gloss: 0.15, brightness: 1.1 })],
+      keys: [
+        [
+          'cam/az',
+          [
+            [0, -34, 'flow'],
+            [7, 22],
+          ],
+        ],
+        [
+          'cam/roll',
+          [
+            [0, 8, 'flow'],
+            [7, -4],
+          ],
+        ],
+        [
+          'cam/dist',
+          [
+            [0, 62, 'flow'],
+            [3.5, 70, 'flow'],
+            [7, 60],
+          ],
+        ],
+      ],
+    }),
+  },
+  {
+    id: 'beach',
+    name: 'On the sand',
+    note: 'Hard sun, real sea behind',
+    kind: 'Stills',
+    make: build('On the sand', {
+      w: 1600,
+      h: 2000,
+      rig: 'daylight',
+      set: 'none',
+      place: ['beach'],
+      cam: { ty: 7.4, az: 12, el: 5, roll: -3, focal: 60, fstop: 4 },
+      fit: [15, 0.62],
+      dev: [ap(P, 'travel', { ry: -22, rx: -6, color: 1 })],
+      moves: [['drift', 0, 6]],
+    }),
+  },
+  {
+    id: 'pair',
+    name: 'Watch and phone',
+    note: 'A matched pair on black cloth',
+    kind: 'Stills',
+    make: build('Watch and phone', {
+      w: 1600,
+      h: 1600,
+      rig: 'overhead',
+      set: 'none',
+      paper: ['ink', { detail: 0.35 }],
+      place: ['blackbox', { show: false }],
+      cam: { tx: 1.6, ty: 6.4, az: -14, el: 9, focal: 85, fstop: 8 },
+      fit: [15, 0.74],
+      dev: [
+        ap(P, 'fit', { x: -2.2, ry: 16, color: 0 }),
+        dv('watch-46', { x: 4.8, z: 9.5, ry: -18, color: 0, ground: true }),
+      ],
+      moves: [['drift', 0, 6]],
     }),
   },
   {
@@ -296,249 +484,7 @@ export const TEMPLATES: Template[] = [
       so: { color: '#dcc3a4', color2: '#d3b38f' },
       cam: { ty: 6.2, az: 14, el: 9, focal: 80, fstop: 5.6 },
       fit: [15, 0.52],
-      dev: [dv(P, { ry: -8, color: 1 })],
-      moves: [['drift', 0, 6]],
-    }),
-  },
-  {
-    id: 'desk',
-    name: 'Morning desk',
-    note: 'Laptop opens in window light',
-    kind: 'Motion',
-    at: 6,
-    make: build('Morning desk', {
-      rig: 'window',
-      set: 'wood',
-      cam: { ty: 8.6, az: 24, el: 15, focal: 60, fstop: 5.6 },
-      fit: [24, 0.72],
-      ex: 0.35,
-      dev: [dv('macbook-pro-14', { ry: 4, color: 1 })],
-      moves: [
-        ['open', 0.5, 2.8],
-        ['orbit', 0, 6],
-      ],
-    }),
-  },
-  {
-    id: 'scroll',
-    name: 'Scroll through',
-    note: 'Tight on the page as it moves',
-    kind: 'Motion',
-    at: 4.7,
-    make: build('Scroll through', {
-      w: 1080,
-      h: 1920,
-      rig: 'daylight',
-      set: 'cyc',
-      so: { color: '#c9d3cf' },
-      cam: { ty: 8, az: 20, el: 8, focal: 85, fstop: 2.8 },
-      fit: [15, 0.7],
-      dev: [dv(P, { ry: -12, color: 2 })],
-      moves: [
-        ['scroll', 0.8, 4],
-        ['truck', 0, 6],
-      ],
-    }),
-  },
-  {
-    id: 'lineup',
-    name: 'Colour line-up',
-    note: 'Every finish, shoulder to shoulder',
-    kind: 'Stills',
-    make: build('Colour line-up', {
-      rig: 'overhead',
-      set: 'gloss',
-      so: { color: '#1b1c1f' },
-      cam: { ty: 8.8, az: -4, el: 5, focal: 100, fstop: 11 },
-      fit: [15, 1.02],
-      ex: 0.75,
-      dev: [1, 0, 2, 3].map((c, i) =>
-        dv(P, {
-          color: c,
-          x: (i - 1.5) * 6.1,
-          z: i * -0.9,
-          ry: 156,
-          screens: { main: newScreen({ brightness: 0, glow: 0 }) },
-        })
-      ),
-      moves: [['drift', 0, 6]],
-    }),
-  },
-  {
-    id: 'fold',
-    name: 'Unfold',
-    note: 'Foldable opens to the camera',
-    kind: 'Motion',
-    at: 5,
-    make: build('Unfold', {
-      rig: 'daylight',
-      set: 'cyc',
-      so: { color: '#b9c3c9' },
-      cam: { ty: 6, az: 12, el: 9, focal: 85, fstop: 5.6 },
-      fit: [12, 0.7],
-      dev: [dv('iphone-duo', { params: { open: 158 } })],
-      moves: [
-        ['open', 0.4, 3],
-        ['orbit', 0, 6],
-      ],
-    }),
-  },
-  {
-    id: 'keys',
-    name: 'Across the keys',
-    note: 'Low hard light over the deck',
-    kind: 'Motion',
-    at: 3,
-    make: build('Across the keys', {
-      rig: 'rake',
-      set: 'gloss',
-      so: { color: '#33343a' },
-      cam: { tx: 1, ty: 1, tz: -1, az: 30, el: 24, focal: 95, fstop: 5.6 },
-      fit: [16, 0.8],
-      ex: 0.9,
-      dev: [dv('macbook-pro-14', { color: 1 })],
-      moves: [['truck', 0, 6]],
-    }),
-  },
-  {
-    id: 'lens',
-    name: 'Camera macro',
-    note: 'Glass, coatings and metal up close',
-    kind: 'Motion',
-    at: 5,
-    make: build('Camera macro', {
-      rig: 'overhead',
-      set: 'gloss',
-      so: { color: '#3a3b40' },
-      cam: { tx: 0.6, ty: 12.6, az: -26, el: 10, focal: 100, fstop: 4.5, focus: 1.3 },
-      fit: [6, 0.9],
-      ex: 0.9,
-      dev: [dv(P, { ry: 180, color: 2 })],
-      moves: [
-        ['sweep', 0, 6],
-        ['orbit', 0, 6],
-      ],
-    }),
-  },
-  {
-    id: 'watch',
-    name: 'Watch on stone',
-    note: 'Terrazzo and a window',
-    kind: 'Stills',
-    make: build('Watch on stone', {
-      w: 1600,
-      h: 1600,
-      rig: 'window',
-      set: 'terrazzo',
-      cam: { ty: 2.6, az: -22, el: 14, focal: 90, fstop: 11 },
-      fit: [6, 0.7],
-      dev: [dv('watch-46', { color: 1, ry: 14, ground: true })],
-      moves: [['drift', 0, 6]],
-    }),
-  },
-  {
-    id: 'family',
-    name: 'The whole range',
-    note: 'Display, laptop, tablet and phone',
-    kind: 'Stills',
-    make: build('The whole range', {
-      rig: 'daylight',
-      set: 'cyc',
-      so: { color: '#dadcdb' },
-      cam: { ty: 21, az: 0, el: 7, focal: 85, fstop: 16 },
-      fit: [50, 0.72],
-      dev: [
-        dv('studio-display', { x: 0, z: -14 }),
-        dv('macbook-pro-14', { x: 24, z: 14, ry: -14 }),
-        dv('ipad-pro-13', { x: -29, z: 8, ry: 16, rx: -10, ground: true }),
-        dv(P, { x: -8.5, z: 24, ry: 8, rx: -8, ground: true }),
-      ],
-      moves: [['push', 0, 6]],
-    }),
-  },
-  {
-    id: 'clay',
-    name: 'Clay pair',
-    note: 'Soft monochrome, no distractions',
-    kind: 'Stills',
-    make: build('Clay pair', {
-      rig: 'daylight',
-      set: 'cyc',
-      so: { color: '#e59a7c' },
-      cam: { ty: 7.6, az: 12, el: 7, focal: 85, fstop: 8 },
-      fit: [15, 0.66],
-      dev: [
-        dv(P, { style: 'clay', tint: '#e8a183', x: -4.6, ry: 14 }),
-        dv(P, { style: 'clay', tint: '#e8a183', x: 5, z: -3.4, ry: -162 }),
-      ],
-      moves: [['orbit', 0, 6]],
-    }),
-  },
-  {
-    id: 'glass',
-    name: 'Glass body',
-    note: 'Solid glass phone, coloured light',
-    kind: 'Stills',
-    make: build('Glass body', {
-      rig: 'duo',
-      set: 'gloss',
-      so: { color: '#a9a6ad' },
-      cam: { ty: 6.8, az: -14, el: 6, focal: 90, fstop: 5.6 },
-      fit: [15, 0.78],
-      ex: 0.3,
-      dev: [dv(P, { style: 'glass', tint: '#cfe4ff', ry: 22, screens: { main: newScreen({ gloss: 0.35 }) } })],
-      moves: [['sweep', 0, 6]],
-    }),
-  },
-  {
-    id: 'word',
-    name: 'Big word',
-    note: 'Real 3D type standing behind',
-    kind: 'Motion',
-    at: 5,
-    make: build('Big word', {
-      rig: 'golden',
-      turn: -58,
-      ex: 0.15,
-      set: 'cyc',
-      so: { color: '#5b9183' },
-      cam: { ty: 6.8, az: 10, el: 6, focal: 75, fstop: 8 },
-      fit: [15, 0.68],
-      dev: [dv(P, { ry: -14, z: 4, x: -9.5, color: 1 })],
-      ov: [
-        newOverlay('text3d', {
-          text: 'Slow',
-          font: 'Bricolage Grotesque',
-          weight: 800,
-          size: 9.5,
-          depth: 2.6,
-          color: '#f7c98d',
-          finish: 'clay',
-          x: 5.7,
-          y: 5.4,
-          z: -6,
-        }),
-      ],
-      moves: [
-        ['orbit', 0, 6],
-        ['land', 0.2, 1.6],
-      ],
-    }),
-  },
-  {
-    id: 'linen',
-    name: 'Flat lay',
-    note: 'From above on woven cloth',
-    kind: 'Stills',
-    make: build('Flat lay', {
-      w: 1600,
-      h: 2000,
-      rig: 'palm',
-      set: 'linen',
-      so: { color: '#d2c6b2' },
-      cam: { ty: 0, az: 18, el: 74, focal: 85, fstop: 8 },
-      fit: [16, 0.56],
-      dev: [flat(P, { ry: 8, color: 1 })],
+      dev: [ap(P, 'travel', { ry: -8, color: 1 })],
       moves: [['drift', 0, 6]],
     }),
   },
@@ -714,115 +660,6 @@ export const TEMPLATES: Template[] = [
     }),
   },
   {
-    id: 'draft',
-    name: 'From the drawing',
-    note: 'Ink lines become a phone, colour becomes its screen',
-    kind: 'Motion',
-    at: 1.7,
-    make: build('From the drawing', {
-      dur: 8,
-      rig: 'daylight',
-      set: 'cyc',
-      so: { color: '#e4e0d8' },
-      cam: { ty: 7.6, az: 24, el: 5, focal: 70, fstop: 5.6 },
-      fit: [15, 0.78],
-      ex: 0.1,
-      dev: [dv(P, { color: 1, ry: -14 })],
-      then: d => {
-        const at = `dev:${d.devices[0].id}/screens/main`
-        wear(d, 'blueprint', 'ink', '', { amount: 0 })
-        wear(d, 'melt', 'aura', at, { amount: 0 })
-        wear(d, 'glass', 'drop', at, { amount: 0, w: 0.5, h: 0.23, bend: 0.6, zoom: 0.3 })
-        wear(d, 'lens', 'prime')
-      },
-      moves: [
-        ['reveal', 0.3, 3],
-        ['form', 2.1, 2.6],
-      ],
-      keys: [
-        [
-          'cam/az',
-          [
-            [0, 30, 'flow'],
-            [4, 2, 'flow'],
-            [8, -20],
-          ],
-        ],
-        [
-          'dev:0/screens/main/pane',
-          [
-            [4.7, 0, 'out'],
-            [5.2, 1],
-          ],
-        ],
-        [
-          'dev:0/screens/main/paneY',
-          [
-            [4.7, 0.82, 'flow'],
-            [6.6, 0.25, 'flow'],
-            [8, 0.235],
-          ],
-        ],
-      ],
-    }),
-  },
-  {
-    id: 'gels',
-    name: 'Two-tone',
-    note: 'Orange and blue from the sides',
-    kind: 'Motion',
-    at: 5,
-    make: build('Two-tone', {
-      rig: 'duo',
-      set: 'gloss',
-      so: { color: '#a19fa8' },
-      cam: { ty: 7.2, az: 0, el: 4, focal: 100, fstop: 5.6 },
-      fit: [16, 0.8],
-      ex: 0.2,
-      grade: { bloom: 0.4, halation: 0.3 },
-      dev: [dv('galaxy-s26-ultra', { ry: 212 }), dv('galaxy-s26-ultra', { ry: -20, x: -7.5, z: 4 })].map((v, i) => ({
-        ...v,
-        x: i ? -5.2 : 5.2,
-      })),
-      moves: [
-        ['flip', 0.3, 2.6],
-        ['push', 0, 6],
-      ],
-    }),
-  },
-  {
-    id: 'pool',
-    name: 'Pool light',
-    note: 'Caustics on still water',
-    kind: 'Stills',
-    make: build('Pool light', {
-      rig: 'water',
-      set: 'water',
-      cam: { ty: 7.6, az: -16, el: 8, focal: 80, fstop: 5.6 },
-      fit: [15, 0.7],
-      dev: [dv('pixel-10-pro', { ry: 20, y: 7.4 })],
-      moves: [
-        ['float', 0, 6],
-        ['drift', 0, 6],
-      ],
-    }),
-  },
-  {
-    id: 'display',
-    name: 'Evening studio',
-    note: 'Desktop site, blinds, walnut',
-    kind: 'Stills',
-    make: build('Evening studio', {
-      rig: 'blinds',
-      set: 'walnut',
-      ex: 0.55,
-      cam: { ty: 22, az: -20, el: 9, focal: 60, fstop: 5.6 },
-      fit: [50, 0.76],
-      dev: [dv('studio-display', { ry: 4, screens: { main: newScreen({ chrome: 'desktop', dark: true }) } })],
-      moves: [['push', 0, 6]],
-    }),
-  },
-  {
     id: 'cutout',
     name: 'Transparent cut-out',
     note: 'Phone and shadow, no backdrop',
@@ -835,104 +672,98 @@ export const TEMPLATES: Template[] = [
       bg: { kind: 'none' },
       cam: { ty: 7.4, az: 0, el: 10, focal: 85, fstop: 5.6, dof: false },
       fit: [15, 0.72],
-      dev: [dv(P, { ry: -30 })],
+      dev: [ap(P, 'chat', { ry: -30 })],
     }),
   },
   {
     id: 'store',
-    name: 'Store screenshot',
-    note: '1320 × 2868 with a headline',
+    name: 'Headline on top',
+    note: '1320 × 2868, the whole phone',
     kind: 'Store',
-    make: build('Store screenshot', {
+    make: build('Headline on top', {
       w: 1320,
       h: 2868,
       rig: 'catalog',
       set: 'none',
-      bg: { kind: 'linear', c0: '#e4f0fc', c1: '#9cc8f3', angle: 180 },
+      bg: { kind: 'linear', c0: '#e9f7cf', c1: '#b6e07a', angle: 180 },
       shadow: { kind: 'none' },
       cam: { ty: 8.6, az: 0, el: 0, focal: 100, dof: false },
       fit: [15, 0.74],
-      dev: [dv(P, { screens: { main: newScreen({ gloss: 0.2 }) } })],
+      dev: [ap(P, 'money', {}, { gloss: 0.2 })],
       ov: [
         newOverlay('text', {
-          text: 'Everything you need,\nat a glance',
+          text: 'Know where\nit all goes',
           font: 'Schibsted Grotesk',
           weight: 700,
-          size: 104,
-          color: '#0c2350',
-          y: 0.095,
-          width: 0.86,
+          size: 132,
+          leading: 1.02,
+          color: '#0c2b20',
+          y: 0.105,
+          width: 0.9,
         }),
       ],
     }),
   },
   {
     id: 'storetilt',
-    name: 'Store screenshot, angled',
-    note: '1320 × 2868, phone runs off the edge',
+    name: 'Off the edge',
+    note: '1320 × 2868, tilted and cropped over a wallpaper',
     kind: 'Store',
-    make: build('Store screenshot, angled', {
+    make: build('Off the edge', {
       w: 1320,
       h: 2868,
       rig: 'daylight',
       set: 'none',
-      bg: { kind: 'linear', c0: '#dfe8e0', c1: '#a9c4b4', angle: 180 },
+      paper: ['petals', { zoom: 1.5 }],
       shadow: { kind: 'wall', strength: 0.5, distance: 5 },
-      cam: { tx: -0.6, ty: 9.6, az: 0, el: 0, focal: 70, dof: false },
-      fit: [15, 0.66],
-      dev: [dv(P, { ry: 26, rz: -9, rx: 6, color: 2 })],
+      cam: { tx: -1.2, ty: 10.4, az: 0, el: 0, focal: 70, dof: false },
+      fit: [15, 0.78],
+      dev: [ap(P, 'chat', { ry: 24, rz: -10, rx: 6, color: 1 })],
       ov: [
         newOverlay('text', {
-          text: 'Made for\nevery day',
-          font: 'Fraunces',
-          weight: 600,
-          size: 128,
-          color: '#16352a',
-          y: 0.1,
-          width: 0.88,
+          text: 'Closer than\na call',
+          font: 'Inter Tight',
+          weight: 700,
+          size: 142,
+          leading: 1,
+          color: '#ffffff',
+          y: 0.105,
+          width: 0.92,
         }),
       ],
     }),
   },
   {
-    id: 'callout',
-    name: 'Feature callouts',
-    note: 'Labels pinned to the device',
-    kind: 'Motion',
-    at: 4,
-    make: (() => {
-      const p = dv(P, { ry: 14, x: 0 })
-      return build('Feature callouts', {
-        rig: 'catalog',
-        set: 'cyc',
-        so: { color: '#e4e8ea' },
-        cam: { ty: 7.5, az: 0, el: 4, focal: 100, fstop: 11 },
-        fit: [15, 0.74],
-        dev: [p],
-        ov: [
-          newOverlay('callout', {
-            text: 'Big glass clock',
-            color: '#13201e',
-            x: 0.72,
-            y: 0.3,
-            anchor: { dev: p.id, x: 0.7, y: 0.28 },
-            intro: 'fade',
-            start: 0.8,
-          }),
-          newOverlay('callout', {
-            text: 'Light in one tap',
-            color: '#13201e',
-            x: 0.24,
-            y: 0.72,
-            align: 'right',
-            anchor: { dev: p.id, x: 0.19, y: 0.915 },
-            intro: 'fade',
-            start: 1.6,
-          }),
-        ],
-        moves: [['orbit', 0, 6]],
-      })
-    })(),
+    id: 'storepair',
+    name: 'Two screens',
+    note: '1320 × 2868, one in front of the other',
+    kind: 'Store',
+    make: build('Two screens', {
+      w: 1320,
+      h: 2868,
+      rig: 'daylight',
+      set: 'none',
+      paper: ['haze', { grain: 0.15 }],
+      shadow: { kind: 'wall', strength: 0.4, distance: 6 },
+      cam: { tx: 0, ty: 10.2, az: 0, el: 0, focal: 85, dof: false },
+      fit: [15, 0.54],
+      dev: [
+        ap(P, 'travel', { x: -2.3, y: 6.6, z: 3, ry: 12, rz: 3, color: 1 }),
+        ap(P, 'travel', { x: 2.9, y: 9.2, z: -3, ry: -12, rz: 3, color: 1 }, { scroll: 1 }),
+      ],
+      ov: [
+        newOverlay('text', {
+          text: 'Somewhere\nnew by Friday',
+          font: 'Fraunces',
+          weight: 600,
+          size: 128,
+          leading: 1.02,
+          color: '#4a1b14',
+          y: 0.105,
+          width: 0.92,
+        }),
+      ],
+    }),
   },
 ]
 void sizeOf

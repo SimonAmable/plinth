@@ -8,7 +8,7 @@ const jobs = process.argv.slice(2).map(a => {
 })
 await withPage(
   async p => {
-    await p.goto('http://127.0.0.1:5199/lab.html')
+    await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/lab.html')
     await p.waitForFunction('window.ready', null, { timeout: 30000 })
     fs.mkdirSync('out', { recursive: true })
     // canary: 64 px, one sample. If this stalls, the GPU or the shader is bad and nothing bigger may run.

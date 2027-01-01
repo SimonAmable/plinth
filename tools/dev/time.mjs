@@ -1,7 +1,7 @@
 // node tools/dev/time.mjs [template,template] [seconds]   `code` is two devices running live React. How long a 1080p30 MP4 takes on this computer, and where the time goes. Uses the built app
 import { preview } from 'vite'
 import { withPage } from './chrome.mjs'
-const [list = 'hero,launch', secs = '5'] = process.argv.slice(2)
+const [list = 'hero,trio', secs = '5'] = process.argv.slice(2)
 const s = await preview({ preview: { port: 5198, host: '127.0.0.1' }, logLevel: 'error' })
 await withPage(
   async p => {

@@ -8,6 +8,7 @@ import '@fontsource-variable/fraunces'
 import '@fontsource-variable/fraunces/wght-italic.css'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/jetbrains-mono'
+import '@fontsource/anton/400.css'
 import '@fontsource/instrument-serif/400.css'
 import '@fontsource/instrument-serif/400-italic.css'
 /** Bundled families (all SIL OFL), plus any font installed on this computer. */
@@ -19,6 +20,7 @@ export const FONTS = [
   'Space Grotesk',
   'Fraunces',
   'Instrument Serif',
+  'Anton',
   'JetBrains Mono',
 ]
 export const family = (n: string) => `"${n} Variable","${n}",system-ui,sans-serif`

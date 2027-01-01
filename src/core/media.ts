@@ -17,6 +17,7 @@ export interface MediaMeta {
 export type Drawable = (ImageBitmap | HTMLCanvasElement | OffscreenCanvas) & { ver?: number }
 export class Media {
   bitmap?: ImageBitmap
+  /** a private copy: new frames do not wake the stage */ quiet = false
   private sink?: CanvasSink
   private it?: AsyncGenerator<any>
   private last?: { t: number; d: number; c: Drawable }
@@ -105,7 +106,7 @@ export class Media {
       p = new LivePage(this.src, this.meta.lang ?? 'html', W, H, props)
     } else this.pages.delete(k)
     this.pages.set(k, p)
-    return p.at_(t, px, exact, () => onFrame?.())
+    return p.at_(t, px, exact, () => this.quiet || onFrame?.())
   }
   get problems() {
     return [...this.pages.values()].map(p => p.error).filter(Boolean)
@@ -150,7 +151,7 @@ export class Media {
       if (!this.busy)
         this.busy = this.seek(t).finally(() => {
           this.busy = undefined
-          onFrame?.()
+          if (!this.quiet) onFrame?.()
         })
       return l?.c ?? null
     }

@@ -3,9 +3,11 @@ import { evalDoc } from './doc'
 import { compose, type Frame } from './compose'
 import { drawOverlays, type Box } from './overlays'
 import { library, picture } from './media'
+import { drawPano, drawPaper, drawPicture } from './backdrop'
+import { panos } from './hdr'
 import { paintBackdrop, type Raster } from '../engine/rt/raster'
 import type { PathTracer } from '../engine/pt/tracer'
-/** Backdrop images and layers that sit behind the device are flattened into one picture both renderers use. */
+/** Photos, wallpapers, the surroundings and layers that sit behind the device are flattened into one picture both renderers use. */
 export class BackdropImage {
   private c?: OffscreenCanvas
   private bc?: OffscreenCanvas
@@ -17,13 +19,18 @@ export class BackdropImage {
     this.key = ''
     this.bKey = ''
   }
-  apply(d: Doc, f: Frame, t: number, W: number, H: number) {
+  /** `end` is the frame at the moment the shutter closes: the surroundings smear with the camera. */
+  apply(d: Doc, f: Frame, t: number, W: number, H: number, end?: Frame) {
     const hasBehind = d.overlays.some(
         o => o.behind && !o.hidden && (o.kind === 'text' || o.kind === 'image' || o.kind === 'shape')
       ),
       behind = d.set.kind === 'none' && hasBehind,
       setBehind = d.set.kind !== 'none' && hasBehind,
-      img = d.bg.kind === 'image' ? picture(d.bg.media) : null
+      kind = f.bg.kind,
+      img = kind === 'image' ? picture(d.bg.media) : null,
+      pano = kind === 'env' ? panos.get(d.rig.envMedia!) : undefined,
+      paper = kind === 'paper'
+    if (kind === 'env' || paper || (kind === 'image' && !img)) f.bg = { ...f.bg, kind: 'color' }
     if (setBehind) {
       const s = Math.min(1, 2048 / Math.max(W, H)),
         bw = Math.max(2, Math.round(W * s)),
@@ -41,7 +48,7 @@ export class BackdropImage {
       this.bKey = ''
       for (const q of this.targets) q.setBehindImage?.(null)
     }
-    if (!behind && !img) return
+    if (!behind && !img && !pano && !paper) return
     if (f.bg.transparent && !behind) return
     const s = Math.min(1, 4096 / Math.max(W, H)),
       w = Math.max(2, Math.round(W * s)),
@@ -52,19 +59,40 @@ export class BackdropImage {
         h,
         f.bg.transparent,
         behind ? d.overlays.filter(o => o.behind) : 0,
-        behind || library.get(d.bg.media ?? '')?.meta.kind === 'video' ? t : 0,
+        behind || (img && library.get(d.bg.media ?? '')?.meta.kind === 'video') || (paper && d.bg.speed) ? t : 0,
         img?.width,
+        pano && [d.rig.envMedia, f.scene.env.rotation, f.cam, end?.cam],
         behind && document.fonts.status,
       ])
     if (key !== this.key) {
       this.key = key
       if (!this.c || this.c.width !== w || this.c.height !== h) this.c = new OffscreenCanvas(w, h)
       const g = this.c.getContext('2d')!
-      paintBackdrop(g, w, h, f.bg, img)
+      paintBackdrop(g, w, h, kind === 'image' ? { ...f.bg, kind: 'color' } : f.bg, null)
+      if (img) drawPicture(g, w, h, img, f.bg)
+      const b = d.bg,
+        gl = pano
+          ? drawPano(w, h, pano, f.scene.env.rotation, f.bg, f.cam, end?.cam)
+          : paper
+            ? drawPaper(w, h, {
+                style: b.style ?? 'silk',
+                c: [b.c0, b.c1, b.c2, b.c3],
+                detail: b.detail ?? 0.5,
+                zoom: b.zoom ?? 1,
+                angle: b.angle,
+                ox: b.ox ?? 0,
+                oy: b.oy ?? 0,
+                grain: b.grain ?? 0.06,
+                t: t * (b.speed ?? 0),
+              })
+            : null
+      // the lens of a place blurs by itself; a wallpaper is a picture like any other
+      if (gl && paper) drawPicture(g, w, h, gl as OffscreenCanvas, { ...f.bg, fit: 'cover', zoom: 1, ox: 0, oy: 0 })
+      else if (gl) g.drawImage(gl, 0, 0)
       if (behind) drawOverlays(g, d, f, t, w, h, true, this.c)
       for (const q of this.targets) q.setBackdropImage(this.c)
     }
-    f.bg = { ...f.bg, kind: 'image', blur: 0 }
+    f.bg = { ...f.bg, kind: 'image', blur: 0, fit: 'cover', zoom: 1, ox: 0, oy: 0, sat: 1, dim: 1 }
   }
 }
 export const moving = (a: Frame, b: Frame) => {
@@ -145,11 +173,11 @@ export async function shootStudio(
 ): Promise<Frame> {
   const f = compose(doc, evalDoc(doc, t), slots, { transparent: o.transparent }),
     e = evalDoc(doc, t)
-  bd.apply(e, f, t, o.w, o.h)
   const sh = o.shutter ?? 0,
     end = sh > 0 ? compose(doc, evalDoc(doc, t + sh), slots, { transparent: o.transparent }) : f,
-    blur = sh > 0 && moving(f, end),
-    steps = blur ? Math.min(o.spp, 16) : 1
+    blur = sh > 0 && moving(f, end)
+  bd.apply(e, f, t, o.w, o.h, blur ? end : undefined)
+  const steps = blur ? Math.min(o.spp, 16) : 1
   const sc = o.traceScale && o.traceScale < 0.99 ? o.traceScale : 1,
     rw = Math.max(16, Math.round((o.w * sc) / 2) * 2),
     rh = Math.max(16, Math.round((o.h * sc) / 2) * 2)
@@ -214,13 +242,13 @@ export function shootRealtime(
   const e = evalDoc(doc, t),
     mk = (q: number) => compose(doc, evalDoc(doc, q), slots, { transparent: o.transparent }),
     f = mk(t)
-  bd.apply(e, f, t, o.w, o.h)
   const sh = o.shutter ?? 0,
     end = sh > 0 ? mk(t + sh) : f,
     blur = sh > 0 && moving(f, end),
     // Single-pass GPU pipeline handles 4xMSAA, analytical softboxes, crystal glass, velocity motion blur & bokeh DoF.
     // Only high-SPP hero stills use light multi-pass supersampling.
     n = !sh && o.spp >= 64 ? Math.min(8, Math.max(4, Math.round(o.spp / 16))) : 1
+  bd.apply(e, f, t, o.w, o.h, blur ? end : undefined)
   r.render(
     f,
     o.w,

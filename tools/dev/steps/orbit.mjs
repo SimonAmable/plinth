@@ -2,7 +2,7 @@ import fs from 'node:fs'
 export default async ({ p }) => {
   for (const [t, eng] of [
     ['hero', 'realtime'],
-    ['desk', 'realtime'],
+    ['duo', 'realtime'],
     ['set:concrete', 'realtime'],
     ['set:terrazzo', 'realtime'],
     ['hero', 'studio'],

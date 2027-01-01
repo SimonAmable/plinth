@@ -20,7 +20,7 @@ const PALETTES = [
 const paint = (p: string[]) =>
   edit(d => {
     if (d.set.kind === 'none') {
-      if (d.bg.kind === 'image' || d.bg.kind === 'none') d.bg.kind = 'mesh'
+      if (d.bg.kind === 'image' || d.bg.kind === 'none' || d.bg.kind === 'env') d.bg.kind = 'mesh'
       ;[d.bg.c0, d.bg.c1, d.bg.c2, d.bg.c3] = p
     } else {
       d.set.color = p[0]

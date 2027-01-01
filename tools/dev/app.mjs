@@ -7,7 +7,7 @@ const [out = 'out/app.png', steps, size = '1600x960'] = process.argv.slice(2),
 await withPage(
   async (p, c) => {
     const t0 = Date.now()
-    await p.goto('http://127.0.0.1:5199/' + (process.env.Q ?? ''))
+    await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/' + (process.env.Q ?? ''))
     await p.waitForFunction('window.plinth?.stage?.ready && window.plinth.ready', null, { timeout: 30000 })
     console.log('ready', Date.now() - t0, 'ms')
     const settle = (spp = 24, ms = 12000) =>

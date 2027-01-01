@@ -60,6 +60,17 @@ those tools. Code lives in `src/`, nothing is generated.
 - **Lens distortion**: a point at share r of the half diagonal shows what a perfect lens has at r(1 + k r²). Studio bends the rays, Realtime
   draws wider and bows the last pass, `project` and `rayOf` in `compose.ts` do the same for labels and picking.
 - **A move in one shot of a film must not leak into earlier shots**: `compileFilm` holds the old value before it.
+- **Wallpapers, photos and environments are all painted into one backdrop picture** (`BackdropImage.apply` in `core/frame.ts`, `core/backdrop.ts`,
+  `core/papers.ts`), which both renderers show. Size, position, blur, saturation and dimming therefore work on every kind and can be animated.
+- **An environment is a place, not one setting** (`core/place.ts`): `rig.envMedia` lights and reflects, `bg.kind: 'env'` shows it behind, and a light
+  marked `env` is its sun. Put one in or take it out through `putPlace` and `leavePlace`, never field by field. `rig.envTurn` turns the
+  reflections alone. The list is in `engine/environments.ts`, the files in `public/env` (Poly Haven, CC0).
+- **Empty displays show invented apps** (`core/demoapps.ts`, `screen.demo: 'app:money'` and so on). No real brands or people.
+- **Templates: few and strong.** Each needs its own composition, light and motion. A new one also needs its thumbnail and its hover film
+  (`thumbs.mjs t` and `thumbs.mjs f`). Store templates have no film.
+- **Hovering a template plays it with the open project's artwork** (`core/rehearse.ts`): a second, small Realtime renderer with its own decoders
+  (`Media.quiet`), so the stage never restarts. It is freed a minute after the last look. Without artwork, or when the live picture takes longer
+  than half a second, the clip from `thumbs.mjs f` plays.
 - **Float filtering in Realtime is always on.** `OES_texture_half_float_linear` does not exist in WebGL2; asking for it gave an
   8-bit, blocky glow.
 
@@ -69,23 +80,26 @@ those tools. Code lives in `src/`, nothing is generated.
 npm run dev                                                     # port 5199, the tools below expect it
 node tools/dev/shot.mjs doc~hero~5:1400x788:64 rt~hero~5:1400x788:32   # one frame from each renderer → out/
 node tools/dev/audit.mjs watch-46                               # a device from eight sides → out/audit/
-node tools/dev/thumbs.mjs t                                     # library thumbnails: t templates, d devices, s sets, l lights
+node tools/dev/thumbs.mjs t                                     # library thumbnails: t templates, f their hover films, d devices, s sets, l lights, w wallpapers and environments. Few at a time: 55 s limit
 Q='?template=hero' node tools/dev/app.mjs out/x.png tools/dev/steps/ui.mjs     # drives the real interface
 node tools/dev/strip.mjs halo 0,1.6,4.2 800x450 12 rt             # several moments of one template on one sheet, rt or pt → out/
 python tools/dev/flicker.py clip.mp4                             # temporal noise in an export, writes clip-flicker.png
-node tools/dev/uishot.mjs out/check tools/dev/steps/check.mjs     # clicks through 26 things in the interface, no GPU, 45 s. PART=1 and PART=2 with a different PORT run side by side
+node tools/dev/uishot.mjs out/check tools/dev/steps/check.mjs     # clicks through 29 things in the interface, no GPU, 45 s. PART=1 and PART=2 with a different PORT run side by side
 node tools/dev/tour.mjs                                         # real screenshots of the interface → out/tour
 node tools/dev/pieces.mjs                                       # shapes, groups, video backdrop and layer through both renderers and an MP4
-node tools/dev/time.mjs hero,launch,code 5                      # how long a 5 s 1080p export takes, and where the time goes
+node tools/dev/time.mjs hero,trio,code 5                      # how long a 5 s 1080p export takes, and where the time goes
 npm run build && node tools/dev/offline.mjs                     # offline check on the built site
 npm run smoke                                                   # every export format on the built site, needs a GPU, 30 s
 node bin/plinth.mjs look films/unican/march.json -o out/x.jpg     # the command line uses dist, so build first
 ```
 
 `app.mjs` waits for `plinth.ready`, which the page sets once it has booted. Other step files in `tools/dev/steps`: `rest`, `effects` (every effect control),
-`more` (8K stills), `own` (saved moves), `frost` (glass style), `still` (clean editor picture), `exports` (needs `JOBS=`). Templates open at their own best moment (`at`).
+`hover` (templates playing with your artwork; `MEDIA=` a picture or clip), `more` (8K stills), `own` (saved moves), `frost` (glass style), `still` (clean editor picture), `exports` (needs `JOBS=`). Templates open at their own best moment (`at`).
 
-Do not edit `src` while a page job runs; hot reload restarts it. Run one graphics job at a time. Two at once make each other miss their deadlines.
+Do not edit `src` while a page job runs; hot reload restarts it. Restart the dev server
+after editing before a step file that imports `/src/...`, or it gets a second copy of the modules and fails for no reason. `BASE` points the tools at another port.
+Keep the checkout in a short folder: over Windows' path limit Chrome stores nothing and `offline.mjs` fails.
+Run one graphics job at a time. Two at once make each other miss their deadlines.
 
 ## The Unican films
 
@@ -98,7 +112,7 @@ pictures and a clip supplied by the owner (`art/her`): ask before publishing tho
 
 ## Known limits
 
-- Twelve devices, chosen for accuracy over number. No TV or wall display; "Floating screen" is the closest.
+- Thirteen devices, chosen for accuracy over number: about one per kind, the owner does not want more (2027-01-01). No TV or wall display; "Floating screen" is the closest.
 - Studio video is slow on small graphics cards: seconds per frame, so an export of several seconds takes many minutes.
 - Changing the engine's look means raising `LOOK_VERSION` in `agent/frames.ts`, or old frames are reused.
 - A 5 s 1080p30 Realtime MP4 takes 3 s on an RTX 3050 Ti laptop, 7 s with live code on two displays (2026-12-31).

@@ -21,7 +21,14 @@ export const FILMS: FilmTemplate[] = [
     film: {
       look: 'cinema',
       stage: { set: 'walnut', light: 'noir', level: 0.5, ambient: 0.02 },
-      cast: { laptop: { device: 'macbook', finish: 'Space Black', open: 108 } },
+      cast: {
+        laptop: {
+          device: 'macbook',
+          finish: 'Space Black',
+          open: 108,
+          screen: { demo: 'app:board', chrome: 'browser', url: 'yourapp.com', dark: true, brightness: 0.55 },
+        },
+      },
       shots: [
         {
           name: 'Detail',
@@ -88,9 +95,9 @@ export const FILMS: FilmTemplate[] = [
       look: 'clean',
       stage: { set: 'cyc', color: '#f3c9d6', light: 'daylight' },
       cast: {
-        phone: { device: 'iphone', finish: 'Silver' },
-        left: { device: 'iphone', finish: 'Glacier', at: [-9.5, 0, -2] },
-        right: { device: 'iphone', finish: 'Burgundy', at: [9.5, 0, -2] },
+        phone: { device: 'iphone', finish: 'Silver', screen: { demo: 'app:chat' } },
+        left: { device: 'iphone', finish: 'Glacier', at: [-9.5, 0, -2], screen: { demo: 'app:money' } },
+        right: { device: 'iphone', finish: 'Burgundy', at: [9.5, 0, -2], screen: { demo: 'app:travel' } },
       },
       shots: [
         {
@@ -141,32 +148,6 @@ export const FILMS: FilmTemplate[] = [
     },
   },
   {
-    id: 'onetake',
-    name: 'One take',
-    note: 'Reads across a page, then steps back',
-    at: 9.4,
-    film: {
-      look: 'cinema',
-      stage: { set: 'cyc', color: '#2b2338', light: 'duo', level: 1.3, ambient: 0.03 },
-      cast: { display: { device: 'display', at: [0, 0, 0] } },
-      shots: [
-        {
-          name: 'One take',
-          seconds: 10,
-          hand: 0.12,
-          camera: [
-            { on: 'display', at: [0.16, 0.31], width: 0.3, angle: [30, 8], lens: 85, soft: 0.6, t: 0 },
-            { at: [0.26, 0.36], width: 0.26, angle: [18, 4], t: 0.2 },
-            { at: [0.52, 0.42], width: 0.3, angle: [-8, 2], t: 0.42 },
-            { at: [0.76, 0.6], width: 0.32, angle: [-24, 0], t: 0.6 },
-            { at: [0.5, 0.52], width: 1.5, angle: [-7, 4], soft: 0.15, t: 0.92 },
-            { width: 1.46, angle: [-5, 4], t: 1 },
-          ],
-        },
-      ],
-    },
-  },
-  {
     id: 'firstlight',
     name: 'First light',
     note: 'Edges, lenses, then the screen wakes',
@@ -174,7 +155,7 @@ export const FILMS: FilmTemplate[] = [
     film: {
       look: 'cinema',
       stage: { set: 'gloss', color: '#33343a', light: 'noir', exposure: 0.5 },
-      cast: { phone: { device: 'iphone', finish: 'Glacier' } },
+      cast: { phone: { device: 'iphone', finish: 'Glacier', screen: { demo: 'app:fit' } } },
       shots: [
         {
           name: 'Metal',
@@ -212,45 +193,75 @@ export const FILMS: FilmTemplate[] = [
     },
   },
   {
-    id: 'upright',
-    name: 'Upright',
-    note: 'Three cuts for Reels, TikTok and Shorts',
-    at: 1.8,
+    id: 'social',
+    name: 'Fast vertical ad',
+    note: 'Five quick cuts for Reels, TikTok and Shorts',
+    at: 0.9,
     film: {
       size: [1080, 1920],
       fps: 30,
       look: 'clean',
-      stage: { set: 'cyc', color: '#ffb59e', light: 'daylight' },
-      cast: { phone: { device: 'iphone', finish: 'Silver' } },
+      stage: { environment: 'studio', wallpaper: { id: 'rose', speed: 1.5 } },
+      cast: {
+        phone: { device: 'iphone', finish: 'Silver', screen: { demo: 'app:music' } },
+        left: { device: 'iphone', finish: 'Silver', at: [-5.6, 2.6, -4], roll: 7, screen: { demo: 'app:travel' } },
+        right: { device: 'iphone', finish: 'Silver', at: [5.6, -2.6, -4], roll: 7, screen: { demo: 'app:chat' } },
+      },
       shots: [
         {
           name: 'Hook',
-          seconds: 2.4,
+          seconds: 1.5,
+          show: ['phone'],
           camera: [
-            { look: 'phone', fill: 0.6, angle: [-24, 6], lens: 70, soft: 0.3, place: [0.5, 0.6] },
-            { fill: 0.66, angle: [-14, 5] },
+            { look: 'phone', fill: 0.86, angle: [-34, 4], roll: -12, lens: 45, soft: 0.2, place: [0.5, 0.64] },
+            { fill: 0.68, angle: [-14, 4], roll: -5, place: [0.5, 0.6] },
           ],
-          titles: [say('You need\nto see this.', { at: [0.5, 0.15], size: 0.066, color: ink, from: 0.1, width: 0.9 })],
+          ease: 'settle',
+          titles: [say('Stop\nscrolling.', { at: [0.5, 0.14], size: 0.085, color: '#ffffff', from: 0, width: 0.95 })],
         },
         {
-          name: 'Up close',
-          seconds: 2.2,
-          stage: { color: '#a8d8c8' },
+          name: 'Close',
+          seconds: 1.3,
+          show: ['phone'],
           camera: [
-            { on: 'phone', at: [0.4, 0.3], width: 0.8, angle: [26, 8], lens: 100, soft: 0.55 },
-            { at: [0.55, 0.55], width: 0.74, angle: [14, 4] },
+            { on: 'phone', at: [0.4, 0.32], width: 0.95, angle: [34, 12], roll: 14, lens: 70, soft: 0.5 },
+            { at: [0.5, 0.62], width: 0.8, angle: [18, 2], roll: 7 },
           ],
+          ease: 'flow',
         },
         {
-          name: 'Turn',
-          seconds: 3,
-          stage: { color: '#bfc4f5' },
+          name: 'Flip',
+          seconds: 1.6,
+          show: ['phone'],
+          stage: { wallpaper: { id: 'ribs', speed: 1.5 } },
           camera: [
-            { look: 'phone', fill: 0.62, angle: [16, 5], lens: 70, soft: 0.25, place: [0.5, 0.58] },
-            { fill: 0.68, angle: [5, 4] },
+            { look: 'phone', fill: 0.64, angle: [10, -6], lens: 40, soft: 0.1, place: [0.5, 0.58] },
+            { fill: 0.72, angle: [-6, -2] },
           ],
-          move: { phone: { turn: [200, 0], ease: 'settle' } },
-          titles: [say('yourapp.com', { at: [0.5, 0.15], size: 0.06, color: ink, from: 1, width: 0.9 })],
+          move: { phone: { turn: [-210, 0], roll: [-14, 0], ease: 'settle' } },
+          titles: [say('Hear it first.', { at: [0.5, 0.13], size: 0.07, color: '#ffffff', from: 0.3, width: 0.95 })],
+        },
+        {
+          name: 'Three',
+          seconds: 1.8,
+          stage: { wallpaper: { id: 'petals', speed: 1.5 } },
+          camera: [
+            { look: [0, 7.6, 0], distance: 58, angle: [-26, 3], roll: -6, lens: 50, soft: 0.25 },
+            { distance: 48, angle: [10, 3], roll: 0 },
+          ],
+          ease: 'settle',
+        },
+        {
+          name: 'Name',
+          seconds: 2.3,
+          show: ['phone'],
+          stage: { wallpaper: { id: 'rose', speed: 1.5 } },
+          camera: [
+            { look: 'phone', fill: 0.56, angle: [20, 5], lens: 60, soft: 0.25, place: [0.5, 0.6] },
+            { fill: 0.64, angle: [0, 3] },
+          ],
+          ease: 'settle',
+          titles: [say('yourapp.com', { at: [0.5, 0.15], size: 0.064, color: '#ffffff', from: 0.5, width: 0.95 })],
         },
       ],
     },

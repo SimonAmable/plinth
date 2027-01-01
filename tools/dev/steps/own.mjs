@@ -5,21 +5,21 @@ export default async ({ p, shot }) => {
   p.on('pageerror', e => console.log('PAGEERROR', e.message))
   p.setDefaultTimeout(5000)
   await S(() => {
-    plinth.applyTemplate('launch')
+    plinth.applyTemplate('macro')
   })
   await p.waitForTimeout(900)
-  await S(() => plinth.useApp.setState({ sel: 'cam', mode: 'realtime' }))
-  await p.getByRole('button', { name: 'Save camera keyframes as a move' }).click()
+  await S(() => plinth.useApp.setState({ sel: 'cam', mode: 'realtime', lib: '@' }))
+  await p.getByRole('button', { name: 'Save these keyframes as a move' }).click()
   await p.getByLabel('Name of the move').fill('Four shots')
   await shot('out/t/w-own1.png')
   await p.keyboard.press('Enter')
   await p.waitForTimeout(400)
   await S(() => {
-    plinth.applyTemplate('clay')
+    plinth.applyTemplate('hero')
   })
   await p.waitForTimeout(900)
   await S(() => {
-    plinth.useApp.setState(s => ({ sel: 'cam', doc: { ...s.doc, tracks: {} } }))
+    plinth.useApp.setState(s => ({ sel: 'cam', lib: '@', doc: { ...s.doc, tracks: {} } }))
     plinth.seek(0)
   })
   const before = await S(() => ({ ...plinth.app().doc.cam }))
@@ -35,7 +35,7 @@ export default async ({ p, shot }) => {
   console.log('    ', JSON.stringify(r), before.az, before.dist)
   ok(
     'move applied and ends on the pose',
-    r.n === 8 && Math.abs(r.az - before.az) < 0.01 && Math.abs(r.dist - before.dist) < 0.01 && r.dur >= 12
+    r.n === 4 && Math.abs(r.az - before.az) < 0.01 && Math.abs(r.dist - before.dist) < 0.01 && r.dur >= 8
   )
   await p.getByLabel('Delete Four shots').click()
   await p.waitForTimeout(300)

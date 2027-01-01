@@ -9,6 +9,9 @@ import { DEVICES, defaultParams, deviceById, screensOf } from '../engine/devices
 import { SOLIDS } from '../engine/shapes'
 import { RIGS, applyRig } from '../engine/rigs'
 import { SETS } from '../engine/sets'
+import { ENV, ENVS, envDef } from '../engine/environments'
+import { paperDef, PAPERS, STYLES } from '../core/papers'
+import { putPaper, putPlace } from '../core/place'
 import { FONTS } from '../fonts'
 import { useSet } from '../core/templates'
 import { MOVES, moveById, runMove } from '../core/moves'
@@ -52,7 +55,35 @@ export interface Stage {
   ambient?: number
   exposure?: number
   backdrop?: string | string[]
+  /** A ready-made wallpaper behind the cast: its id, or the id with any of its settings changed. */ wallpaper?:
+    string | WallpaperSpec
+  /** A real place the metal and glass reflect, lit by its sun: its id, or the id with settings. `show` puts it behind the cast too. */ environment?:
+    string | EnvironmentSpec
   shadow?: number
+}
+export interface WallpaperSpec {
+  id?: string
+  style?: string
+  /** up to four, dark to light for most patterns */ colors?: string[]
+  /** 0..1 */ detail?: number
+  size?: number
+  angle?: number
+  across?: number
+  down?: number
+  /** 0..7 */ blur?: number
+  /** 0..1 */ grain?: number
+  /** how fast it moves, 0 stands still */ speed?: number
+}
+export interface EnvironmentSpec {
+  id: string
+  show?: boolean
+  level?: number
+  /** degrees */ turn?: number
+  /** 0..7, when shown */ blur?: number
+  /** how narrow the view is: 1 is the camera's own, 0.5 shows twice as much */ zoom?: number
+  tilt?: number
+  brightness?: number
+  saturation?: number
 }
 export interface Title {
   text: string
@@ -97,6 +128,8 @@ export interface Shot {
   /** Lights turning or changing level during the shot: [from, to]. */ light?: {
     turn?: number | Vec2
     level?: number | Vec2
+    /** the environment on its own, in degrees */ environment?: number | Vec2
+    /** brightness of the environment */ sky?: number | Vec2
   }
   /** What a display plays from the start of this shot. */ play?: Record<string, Play>
   /** Cast movement: single values hold, lists animate across the shot. */ move?: Record<
@@ -170,6 +203,9 @@ export interface Actor {
         glow?: number
         pixels?: number
         status?: boolean
+        /** An invented app to stand in until there is a real screen: app:money, app:music, app:travel, app:chat, app:fit, app:board (laptops). */ demo?: string
+        /** Wallpaper of a desktop or lock screen, by id. */ wall?: string
+        scroll?: number
         /** Light standing in the air round the display, 0 off, 1 strong. */ halo?: number
         /** Reach in cm. */ haloSize?: number
         /** Degrees of hue turn at the edge: pink goes violet, blue goes teal. */ haloHue?: number
@@ -226,6 +262,7 @@ export const DEVICE_NAMES: Record<string, string> = {
   display: 'studio-display',
   monitor: 'studio-display',
   watch: 'watch-46',
+  ultra: 'watch-ultra',
   card: 'card',
 }
 /** What solid type and logos can be made of. */
@@ -404,7 +441,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     const s = typeof a.screen === 'string' ? { src: a.screen } : (a.screen ?? {})
     known(
       s,
-      'src from speed props chrome url dark fit brightness gloss glow pixels status halo haloSize haloHue haloColor haloMix press effects',
+      'src from speed props chrome url dark fit brightness gloss glow pixels status halo haloSize haloHue haloColor haloMix press effects demo wall scroll',
       at + '.screen'
     )
     const box = s.press
@@ -424,6 +461,9 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
       glow: s.glow ?? 0.8,
       pixels: s.pixels ?? 0.85,
       status: !!s.status,
+      ...(s.demo ? { demo: s.demo } : {}),
+      ...(s.wall ? { wall: s.wall } : {}),
+      ...(s.scroll !== undefined ? { scroll: s.scroll } : {}),
       ...(s.halo !== undefined ? { halo: s.halo } : {}),
       ...(s.haloSize !== undefined ? { haloSize: s.haloSize } : {}),
       ...(s.haloHue !== undefined ? { haloHue: s.haloHue } : {}),
@@ -456,7 +496,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
 
   // ── stage ───────────────────────────────────────────────────────────
   const stageOf = (s: Stage, at: string) => {
-    known(s, 'set color color2 rough gloss light level turn ambient exposure backdrop shadow', at)
+    known(s, 'set color color2 rough gloss light level turn ambient exposure backdrop wallpaper environment shadow', at)
     const q = newDoc()
     if (s.set && !SETS.some(x => x.id === s.set))
       err(
@@ -496,6 +536,60 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
         c1: c[1] ?? c[0],
         c2: c[2] ?? c[0],
         c3: c[3] ?? c[1] ?? c[0],
+      }
+    }
+    const e = typeof s.environment === 'string' ? { id: s.environment } : s.environment
+    if (e) {
+      known(e, 'id show level turn blur zoom tilt brightness saturation', at + '.environment')
+      if (!envDef(ENV + e.id))
+        err(
+          at + '.environment',
+          `Unknown environment "${e.id}".${near(
+            String(e.id),
+            ENVS.map(x => x.id)
+          )}`
+        )
+      else {
+        // its own sun replaces the lamps, unless a light was asked for as well
+        const own = q.rig.lights
+        putPlace(q, ENV + e.id, { show: e.show, turn: e.turn, level: e.level })
+        if (s.light) q.rig.lights = own
+        if (e.show) {
+          const g = q.bg
+          g.blur = e.blur ?? g.blur
+          g.zoom = e.zoom ?? g.zoom
+          g.oy = e.tilt ?? g.oy
+          g.dim = e.brightness ?? g.dim
+          g.sat = e.saturation ?? g.sat
+        }
+      }
+    }
+    const p = typeof s.wallpaper === 'string' ? { id: s.wallpaper } : s.wallpaper
+    if (p) {
+      known(p, 'id style colors detail size angle across down blur grain speed', at + '.wallpaper')
+      if (p.id && !paperDef(p.id))
+        err(
+          at + '.wallpaper',
+          `Unknown wallpaper "${p.id}".${near(
+            p.id,
+            PAPERS.map(x => x.id)
+          )}`
+        )
+      else if (p.style && !STYLES.includes(p.style as any))
+        err(at + '.wallpaper.style', `Unknown pattern "${p.style}".${near(p.style, [...STYLES])}`)
+      else {
+        putPaper(q, p.id ?? PAPERS.find(x => x.style === p.style)?.id ?? 'silk')
+        const g = q.bg
+        p.colors?.slice(0, 4).forEach((c, k) => (g[`c${k}` as 'c0'] = c))
+        if (p.style) g.style = p.style
+        g.detail = p.detail ?? g.detail
+        g.zoom = p.size ?? g.zoom
+        g.angle = p.angle ?? g.angle
+        g.ox = p.across ?? g.ox
+        g.oy = p.down ?? g.oy
+        g.blur = p.blur ?? g.blur
+        g.grain = p.grain ?? g.grain
+        g.speed = p.speed ?? g.speed
       }
     }
     return q
@@ -551,7 +645,13 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     if (docs.filter(Boolean).length > 1) {
       const q = stage(i)
       for (const k of ['kind', 'color', 'color2', 'rough', 'gloss'] as const) put('set/' + k, i, [[0, q.set[k]]])
-      for (const k of ['kind', 'c0', 'c1', 'c2', 'c3'] as const) put('bg/' + k, i, [[0, q.bg[k]]])
+      for (const k of ['kind', 'c0', 'c1', 'c2', 'c3', 'angle', 'blur'] as const) put('bg/' + k, i, [[0, q.bg[k]]])
+      if (docs.some(o => o && (o.bg.kind === 'paper' || o.bg.kind === 'env' || o.rig.envMedia))) {
+        put('bg/style', i, [[0, q.bg.style ?? 'silk']])
+        put('rig/envMedia', i, [[0, q.rig.envMedia ?? '']])
+        for (const k of ['zoom', 'sat', 'dim', 'ox', 'oy', 'detail', 'grain', 'speed'])
+          put('bg/' + k, i, [[0, Number(getProp(q, 'bg/' + k))]])
+      }
       for (const k of ['sky', 'ground', 'ambient', 'cards'] as const) put('rig/' + k, i, [[0, q.rig[k] ?? 0]])
       put('shadow/strength', i, [[0, q.shadow.strength]])
       put('doc/exposure', i, [[0, q.exposure]])
@@ -563,6 +663,12 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     for (const [k, v] of [
       ['rotate', vv(s.light?.turn, rg.rotate)],
       ['intensity', vv(s.light?.level, rg.intensity)],
+      ...(docs.some(o => o?.rig.envMedia)
+        ? ([
+            ['envTurn', vv(s.light?.environment, rg.envTurn ?? 0)],
+            ['envLevel', vv(s.light?.sky, rg.envLevel ?? 1)],
+          ] as const)
+        : []),
     ] as const)
       put(
         'rig/' + k,

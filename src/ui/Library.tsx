@@ -7,6 +7,7 @@ import {
   Code,
   Camera,
   CircleHelp,
+  Globe,
   Image,
   ImageUp,
   Redo2,
@@ -52,6 +53,7 @@ import { applyRig, RIGS } from '../engine/rigs'
 import { SETS } from '../engine/sets'
 import { addFile, library, type Media } from '../core/media'
 import { palette } from '../core/palette'
+import { hasArt, rehearse } from '../core/rehearse'
 import { mixHex, newOverlay } from '../core/doc'
 import { TEXT_MATERIALS } from '../core/textmat'
 import { FLATS, outline, SOLIDS } from '../engine/shapes'
@@ -60,6 +62,7 @@ import { Button } from './components/button'
 import { Input, Textarea } from './components/input'
 import { Hint, Num, Pick, Prop, PropColor, Row, Seg, Toggle, useNow } from './kit'
 import { Moves } from './Motion'
+import { Background, Environment, PlaceLine } from './Backdrops'
 
 const ICON: Record<string, LucideIcon> = {
   Templates: LayoutGrid,
@@ -68,6 +71,7 @@ const ICON: Record<string, LucideIcon> = {
   Shapes: Shapes,
   Text: Type,
   Background: Image,
+  Environment: Globe,
   Light: Lightbulb,
   Audio: AudioLines,
 }
@@ -94,6 +98,7 @@ const RAIL: [string, LucideIcon, string?][] = [
   ['Shapes', Shapes],
   ['Text', Type],
   ['Background', Image],
+  ['Environment', Globe],
   ['Light', Lightbulb],
   ['Audio', AudioLines],
   ['Settings', SlidersHorizontal, 'scene'],
@@ -226,7 +231,9 @@ export function Library() {
           ) : tab === 'Shapes' ? (
             <ShapeShelf />
           ) : tab === 'Background' ? (
-            <Sets />
+            <Background />
+          ) : tab === 'Environment' ? (
+            <Environment />
           ) : tab === 'Light' ? (
             <Light />
           ) : tab === 'Text' ? (
@@ -242,18 +249,47 @@ export function Library() {
 
 // ── pieces ───────────────────────────────────────────────────────────────
 
-const Head = ({ children }: { children: ReactNode }) => (
+export const Head = ({ children }: { children: ReactNode }) => (
   <h3 className="mt-6 mb-2 px-1 text-xs text-muted-foreground first:mt-0">{children}</h3>
 )
-const Tiles = ({ children }: { children: ReactNode }) => (
+export const Tiles = ({ children }: { children: ReactNode }) => (
   <div className="tiles grid grid-cols-2 gap-x-2 gap-y-3">{children}</div>
 )
-function Tile({
+type Live = (out: HTMLCanvasElement, ready: () => void, fail: () => void) => () => void
+function Rehearsal({ live, tall, fail }: { live: Live; tall?: boolean; fail: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const late = setTimeout(fail, 500),
+      stop = live(
+        ref.current!,
+        () => {
+          clearTimeout(late)
+          ref.current?.classList.remove('opacity-0')
+        },
+        fail
+      )
+    return () => {
+      clearTimeout(late)
+      stop()
+    }
+  }, [])
+  return (
+    <canvas
+      ref={ref}
+      width={tall ? 240 : 320}
+      height={tall ? 400 : 240}
+      className="rehearsal absolute inset-0 size-full opacity-0 transition-opacity duration-200"
+    />
+  )
+}
+export function Tile({
   src,
   name,
   note,
   on,
   tall,
+  film,
+  live,
   onClick,
 }: {
   src: string
@@ -261,18 +297,28 @@ function Tile({
   note?: string
   on?: boolean
   tall?: boolean
+  /** has a small film of itself, played while the pointer or focus is on it */ film?: boolean
+  /** draws a live picture instead, for as long as the pointer stays */ live?: Live
   onClick: () => void
 }) {
+  const [play, setPlay] = useState(false),
+    // no live picture, or none yet: a new kind of scene can take seconds the first time
+    [off, setOff] = useState(false),
+    hover = (film || live) && !matchMedia('(prefers-reduced-motion: reduce)').matches
   return (
     <button
       className={cn('tile group/tile block w-full rounded-md text-left outline-none', on && 'on')}
       title={note}
       aria-pressed={on}
       onClick={onClick}
+      onPointerEnter={hover ? e => e.pointerType === 'mouse' && setPlay(true) : undefined}
+      onPointerLeave={hover ? () => (setPlay(false), setOff(false)) : undefined}
+      onFocus={hover ? e => e.currentTarget.matches(':focus-visible') && setPlay(true) : undefined}
+      onBlur={hover ? () => (setPlay(false), setOff(false)) : undefined}
     >
       <span
         className={cn(
-          'block overflow-hidden rounded-md bg-secondary ring-offset-2 ring-offset-background transition-shadow group-focus-visible/tile:ring-2 group-focus-visible/tile:ring-ring',
+          'relative block overflow-hidden rounded-md bg-secondary ring-offset-2 ring-offset-background transition-shadow group-focus-visible/tile:ring-2 group-focus-visible/tile:ring-ring',
           tall ? 'aspect-[3/5]' : 'aspect-[4/3]',
           on && 'ring-[1.5px] ring-foreground'
         )}
@@ -286,6 +332,18 @@ function Tile({
             e.currentTarget.style.visibility = 'hidden'
           }}
         />
+        {film && play && (!live || off) && (
+          <video
+            src={`thumbs/${src}.mp4`}
+            muted
+            loop
+            autoPlay
+            playsInline
+            className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-200"
+            onPlaying={e => e.currentTarget.classList.remove('opacity-0')}
+          />
+        )}
+        {play && live && <Rehearsal live={live} tall={tall} fail={() => setOff(true)} />}
       </span>
       <b
         className={cn(
@@ -298,7 +356,7 @@ function Tile({
     </button>
   )
 }
-const Line = ({
+export const Line = ({
   icon: I,
   title,
   note,
@@ -322,19 +380,22 @@ const Line = ({
 )
 
 function Templates() {
+  const mine = useApp(s => hasArt(s.doc))
   return (
     <>
       {(['Films', 'Motion', 'Stills', 'Store'] as const).map(k => (
         <div key={k} className="mb-6">
           <Head>{k === 'Store' ? 'App store' : k}</Head>
           <Tiles>
-            {TEMPLATES.filter(t => t.kind === k && t.id !== 'fold').map(t => (
+            {TEMPLATES.filter(t => t.kind === k).map(t => (
               <Tile
                 key={t.id}
                 src={'t-' + t.id}
                 name={t.name}
                 note={t.note}
                 tall={k === 'Store'}
+                film={k !== 'Store'}
+                live={mine ? (out, ready, fail) => rehearse(t.id, out, ready, fail) : undefined}
                 onClick={() => void applyTemplate(t.id)}
               />
             ))}
@@ -611,174 +672,10 @@ function CodeEditor({ id }: { id: string }) {
 
 // ── set ──────────────────────────────────────────────────────────────────
 
-function Sets() {
-  const s = useApp(q => q.doc.set),
-    bg = useApp(q => q.doc.bg),
-    sh = useApp(q => q.doc.shadow),
-    flat = s.kind === 'none'
-  const image = async () => {
-    const [f] = await pickFiles('image/*,video/*', false)
-    if (!f) return
-    const m = await addFile(f)
-    edit(d => {
-      if (d.set.kind !== 'none') putSet(d, 'none')
-      d.bg.kind = 'image'
-      d.bg.media = m.meta.id
-    })
-  }
-  const brand = () => {
-    const dd = app().doc.devices,
-      sd = dd.find(v => 'dev:' + v.id === app().sel) ?? dd[0],
-      on = [sd, ...dd]
-        .filter(Boolean)
-        .flatMap(v => Object.values(v.screens).flatMap(q => q.clips.map(c => library.get(c.media)))),
-      m = [...on, ...[...library.values()].reverse()].find(q => q?.bitmap)
-    if (!m) {
-      toast('Add a screenshot first. Colours are picked from it.', true)
-      return
-    }
-    const p = palette(m.bitmap!)
-    edit(d => {
-      if (d.set.kind === 'none') {
-        d.bg.kind = 'mesh'
-        ;[d.bg.c0, d.bg.c1, d.bg.c2, d.bg.c3] = [p[0], p[1], p[2], p[3]]
-      } else {
-        d.set.color = p[0]
-        d.set.color2 = p[1]
-      }
-    })
-  }
-  return (
-    <>
-      <Line
-        icon={ImageUp}
-        title="Picture or video backdrop"
-        note="Fills the frame. Videos loop"
-        onClick={() => void image()}
-      />
-      <Head>Sets</Head>
-      <Tiles>
-        {SETS.map(q => (
-          <Tile
-            key={q.id}
-            src={'s-' + q.id}
-            name={q.name}
-            note={q.note}
-            on={q.id === s.kind}
-            onClick={() => edit(d => putSet(d, q.id))}
-          />
-        ))}
-      </Tiles>
-      {flat ? (
-        <>
-          <Head>Backdrop</Head>
-          <div className="card space-y-1.5 p-3">
-            <Pick
-              label="Backdrop kind"
-              value={bg.kind}
-              set={v =>
-                v === 'image' && !bg.media
-                  ? void image()
-                  : edit(d => {
-                      d.bg.kind = v as any
-                    })
-              }
-              items={[
-                ['color', 'One colour'],
-                ['linear', 'Gradient'],
-                ['radial', 'Glow'],
-                ['mesh', 'Soft blend of four'],
-                ['image', 'Picture or video'],
-                ['none', 'Transparent'],
-              ]}
-            />
-            {bg.kind === 'image' ? (
-              <>
-                <Button className="w-full" size="sm" onClick={() => void image()}>
-                  Change picture or video
-                </Button>
-                <Prop path="bg/blur" label="Blur" min={0} max={7} step={0.1} />
-              </>
-            ) : (
-              bg.kind !== 'none' && (
-                <>
-                  <PropColor path="bg/c0" label="Colour" />
-                  {bg.kind !== 'color' && <PropColor path="bg/c1" label="Second" />}
-                  {bg.kind === 'mesh' && (
-                    <>
-                      <PropColor path="bg/c2" label="Third" />
-                      <PropColor path="bg/c3" label="Fourth" />
-                    </>
-                  )}
-                  {bg.kind === 'linear' && <Prop path="bg/angle" label="Angle" min={0} max={360} unit="°" />}
-                  {bg.kind === 'radial' && <Prop path="bg/spread" label="Spread" min={0.1} max={2} step={0.01} />}
-                </>
-              )
-            )}
-          </div>
-          <Head>Shadow</Head>
-          <div className="card space-y-1.5 p-3">
-            <Seg
-              label="Shadow falls on"
-              value={sh.kind}
-              set={v =>
-                edit(d => {
-                  d.shadow.kind = v
-                })
-              }
-              items={[
-                ['floor', 'Floor'],
-                ['wall', 'Wall'],
-                ['none', 'None'],
-              ]}
-            />
-            {sh.kind !== 'none' && (
-              <>
-                <Prop path="shadow/strength" label="Strength" min={0} max={1} step={0.01} />
-                <PropColor path="shadow/tint" label="Tint" />
-              </>
-            )}
-            {sh.kind === 'wall' && <Prop path="shadow/distance" label="Distance" min={0.5} max={40} step={0.1} />}
-            {sh.kind !== 'wall' && <Prop path="set/gloss" label="Reflection" min={0} max={1} step={0.01} />}
-          </div>
-        </>
-      ) : (
-        <>
-          <Head>Surface</Head>
-          <div className="card space-y-1.5 p-3">
-            <PropColor path="set/color" label="Colour" />
-            <PropColor path="set/color2" label="Second" />
-            <Prop path="set/rough" label="Roughness" min={0.05} max={1} step={0.01} />
-            <Prop path="set/gloss" label="Lacquer" min={0} max={1} step={0.01} />
-            <Prop path="set/scale" label="Scale" min={0.3} max={3} step={0.01} />
-          </div>
-        </>
-      )}
-      <Button className="mt-5 w-full" onClick={brand}>
-        Match colours to my screenshot
-      </Button>
-    </>
-  )
-}
-
 // ── light ────────────────────────────────────────────────────────────────
 
 function Light() {
   const rig = useApp(s => s.doc.rig)
-  const env = async () => {
-    const [f] = await pickFiles('.hdr', false)
-    if (!f) return
-    const { loadHdr } = await import('../core/hdr')
-    try {
-      const id = await loadHdr(f)
-      edit(d => {
-        d.rig.envMedia = id
-        d.rig.envVisible = false
-      })
-    } catch {
-      toast('That is not a Radiance .hdr file this app can read.', true)
-    }
-  }
   return (
     <>
       <Tiles>
@@ -797,11 +694,17 @@ function Light() {
       <div className="card space-y-1.5 p-3">
         <Prop path="rig/intensity" label="Level" min={0} max={3} step={0.01} />
         <Prop path="rig/rotate" label="Rotate" min={-180} max={180} unit="°" />
-        <Prop path="rig/ambient" label="Ambient" min={0} max={2} step={0.01} />
-        <Prop path="rig/cards" label="Black cards" min={0} max={1} step={0.01} />
-        <PropColor path="rig/sky" label="Sky" />
-        <PropColor path="rig/ground" label="Ground" />
+        {!rig.envMedia && (
+          <>
+            <Prop path="rig/ambient" label="Ambient" min={0} max={2} step={0.01} />
+            <Prop path="rig/cards" label="Black cards" min={0} max={1} step={0.01} />
+            <PropColor path="rig/sky" label="Sky" />
+            <PropColor path="rig/ground" label="Ground" />
+          </>
+        )}
       </div>
+      <div className="h-3" />
+      <PlaceLine />
       <Head>Lamps</Head>
       <div>
         {rig.lights.map(l => (
@@ -824,39 +727,6 @@ function Light() {
       </div>
       <Head>Movement</Head>
       <Moves kind="light" id="" />
-      <Head>Surroundings</Head>
-      <div className="card space-y-1.5 p-3">
-        <Button className="w-full" onClick={() => void env()}>
-          <SunMedium />
-          {rig.envMedia ? 'Change HDR photo' : 'Use an HDR photo'}
-        </Button>
-        {rig.envMedia && (
-          <>
-            <Row label="Show it">
-              <Toggle
-                label="Show the HDR photo behind the scene"
-                on={rig.envVisible}
-                set={v =>
-                  edit(d => {
-                    d.rig.envVisible = v
-                  })
-                }
-              />
-            </Row>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                edit(d => {
-                  delete d.rig.envMedia
-                })
-              }
-            >
-              Remove HDR photo
-            </Button>
-          </>
-        )}
-      </div>
     </>
   )
 }

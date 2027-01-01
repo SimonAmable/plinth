@@ -8,6 +8,7 @@ import { TEMPLATES } from './core/templates'
 import { Screens } from './core/screens'
 import { compose } from './core/compose'
 import { evalDoc } from './core/doc'
+import { BackdropImage } from './core/frame'
 import { Raster } from './engine/rt/raster'
 import { ensureFont } from './fonts'
 const W = window as any
@@ -43,6 +44,9 @@ W.lab = async (name: string, o: { w: number; h: number; spp: number; dn?: boolea
     lap('screens')
     const f = compose(doc!, evalDoc(doc!, t), s.slots)
     lap('compose')
+    const bd = new BackdropImage()
+    bd.add(r)
+    bd.apply(evalDoc(doc!, t), f, t, o.w, o.h)
     r.render(f, o.w, o.h, o.spp)
     r.gl.getContext().finish()
     lap('first')
@@ -67,7 +71,10 @@ W.lab = async (name: string, o: { w: number; h: number; spp: number; dn?: boolea
   if (doc) {
     const s = new Screens([pt])
     await s.update(evalDoc(doc, t), t, true)
-    const f = compose(doc, evalDoc(doc, t), s.slots)
+    const f = compose(doc, evalDoc(doc, t), s.slots),
+      bd = new BackdropImage()
+    bd.add(pt)
+    bd.apply(evalDoc(doc, t), f, t, o.w, o.h)
     sc = f
   } else sc = await labScenes[name](o.w / o.h, pt)
   lap('build ' + sc.scene.instances.reduce((s: number, i: any) => s + i.mesh.idx.length / 3, 0) + ' tris')

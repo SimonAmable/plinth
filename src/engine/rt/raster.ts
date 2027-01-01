@@ -693,16 +693,17 @@ export class Raster {
         sh.vertexShader = sh.vertexShader
           .replace(
             '#include <common>',
-            '#include <common>\nuniform mat4 p_endVP,p_endM; uniform float p_hasVel; varying float vVz,vFar; varying vec4 vCurr,vNext;'
+            '#include <common>\nuniform mat4 p_endVP,p_endM; uniform float p_hasVel; varying float vVz; varying vec3 vAt; varying vec4 vCurr,vNext;'
           )
           .replace(
             '#include <project_vertex>',
-            '#include <project_vertex>\nvFar=length(position)/800.0; vVz=max(0.05,-mvPosition.z); vCurr=gl_Position; vNext=p_hasVel>0.5?p_endVP*p_endM*vec4(transformed,1.0):gl_Position;'
+            '#include <project_vertex>\nvAt=position; vVz=max(0.05,-mvPosition.z); vCurr=gl_Position; vNext=p_hasVel>0.5?p_endVP*p_endM*vec4(transformed,1.0):gl_Position;'
           )
         sh.fragmentShader = sh.fragmentShader
           .replace(
             '#include <common>',
-            '#include <common>\nuniform vec2 p_w;\nvarying float vVz,vFar; varying vec4 vCurr,vNext;\n' + MRT3
+            '#include <common>\nuniform vec2 p_w;\nvarying float vVz; varying vec3 vAt; varying vec4 vCurr,vNext;\n' +
+              MRT3
           )
           .replace(
             '#include <shadowmask_pars_fragment>',
@@ -713,7 +714,7 @@ export class Raster {
           )
           .replace(
             /\}\s*$/,
-            'gl_FragColor.a*=1.0-smoothstep(0.35,0.75,vFar); vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_flat=gl_FragColor; gl_FragColor.rgb=vec3(0.0); pc_aux=vec4(vVz,vel,0.0); }'
+            'float aw=length(vAt); gl_FragColor.a*=(1.0-smoothstep(90.0,260.0,aw))/(1.0+aw/45.0); vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_flat=gl_FragColor; gl_FragColor.rgb=vec3(0.0); pc_aux=vec4(vVz,vel,0.0); }'
           )
       }
     } else if (m.kind === 'halo') {
@@ -1244,7 +1245,8 @@ export class Raster {
     if (k === this.bgKey) return
     this.bgKey = k
     const c = this.bgCanvas
-    const s = Math.min(1, 1920 / Math.max(W, H))
+    // a picture keeps the detail it came with; gradients have none to keep
+    const s = Math.min(1, (b.kind === 'image' ? 4096 : 1920) / Math.max(W, H))
     c.width = Math.max(2, (W * s) | 0)
     c.height = Math.max(2, (H * s) | 0)
     paintBackdrop(c.getContext('2d')!, c.width, c.height, b, this.bgImg)
@@ -1768,7 +1770,7 @@ export class Raster {
       ins.materials.forEach((q, j) => {
         if (q.halo) setHalo(ms[j] as THREE.ShaderMaterial, q.halo, this.scr[q.halo.slot] ?? null)
       })
-      if (cat) ms[0].opacity = Math.min(1, f.bg.shadow)
+      if (cat) ms[0].opacity = Math.min(1, f.bg.shadow) / (1 + (ins.materials[0].misc ?? 0) * 0.5) // misc: light that reaches into the shadow
       let hasGlass = false
       for (const q of ms) {
         if ((q as any).userData?.glass) {
@@ -2132,6 +2134,7 @@ export class Raster {
   }
   dispose() {
     this.gl.dispose()
+    this.gl.forceContextLoss()
   }
 }
 function gobo(l: LightDef, ext: number) {

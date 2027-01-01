@@ -32,6 +32,8 @@ import {
 import { defaultParams, deviceById, DEVICES, screensOf } from '../engine/devices/library'
 import { addFile, library } from '../core/media'
 import { NOTICE } from '../core/demo'
+import { DEMOS } from '../core/demoapps'
+import { paperDef, PAPERS } from '../core/papers'
 import { INTROS } from '../core/overlays'
 import { MATERIAL_DEFAULT_COLORS, TEXT_MATERIALS, textMaterialInfo } from '../core/textmat'
 import { FONTS } from '../fonts'
@@ -1282,6 +1284,7 @@ function Screen({
               ['lock', 'Lock screen'],
               ['notice', 'Notification'],
               ['notice-light', 'Notification, light'],
+              ...DEMOS.map(([a, b]) => [a, b] as [string, string]),
             ]}
           />
         </Row>
@@ -1344,6 +1347,37 @@ function Screen({
           ]}
         />
       </Row>
+      {(it.chrome === 'desktop' || !it.clips.length) && !it.demo?.startsWith('app:') && (
+        <Row label="Wallpaper">
+          <Pick
+            label="Wallpaper of the display"
+            value={it.wall ?? 'plain'}
+            set={x => {
+              if (x !== 'own')
+                return S(q => {
+                  if (x === 'plain') delete q.wall
+                  else q.wall = x
+                })
+              void pickFiles('image/*', false).then(async ([f]) => {
+                if (!f) return
+                const m = await addFile(f)
+                useApp.setState(s => ({ media: s.media + 1 }))
+                S(q => {
+                  q.wall = m.meta.id
+                })
+              })
+            }}
+            items={[
+              ['plain', 'Blue'],
+              ...PAPERS.map(p => [p.id, p.name] as [string, string]),
+              ...(it.wall && !paperDef(it.wall)
+                ? [[it.wall, library.get(it.wall)?.meta.name ?? 'My picture'] as [string, string]]
+                : []),
+              ['own', 'Choose a picture…'],
+            ]}
+          />
+        </Row>
+      )}
       {it.chrome !== 'none' && (
         <Row label="Address">
           <Input

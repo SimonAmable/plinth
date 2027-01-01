@@ -155,13 +155,20 @@ export interface RenderScene {
   env: EnvData
 }
 export interface Backdrop {
-  kind: 'color' | 'linear' | 'radial' | 'image' | 'mesh' | 'none'
+  /** `env` and `paper` are painted into an `image` before a renderer sees them */ kind:
+    'color' | 'linear' | 'radial' | 'image' | 'mesh' | 'none' | 'env' | 'paper'
   colors: V3[]
   angle?: number
   spread?: number
   center?: [number, number]
   blur?: number
   gain?: number
+  fit?: 'cover' | 'contain' | 'stretch'
+  zoom?: number
+  sat?: number
+  dim?: number
+  ox?: number
+  oy?: number
   shadow: number
   shadowTint?: V3
   transparent?: boolean

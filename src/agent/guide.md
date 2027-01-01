@@ -102,6 +102,9 @@ Set `stage.light` to a rig from `catalog`, then `level` (brightness), `turn` (de
 - Dark films: `noir` or `overhead` at `level` 0.3 to 0.6 with `ambient` 0.02. The screen becomes the main light, which is what makes it feel like a room at night.
 - Bright films: `daylight`, `window` or `catalog` on `cyc` with a pale `color`.
 - `light: { "turn": [-20, 20] }` in a shot slides a highlight along the metal. Good on logos and closed laptops.
+- `environment: "beach"` swaps the lamps for a real place: metal and glass reflect it and its sun casts the shadow. `{ "id": "city", "show": true }` also puts it behind the cast, out of focus; `level`, `turn`, `blur`, `zoom`, `tilt`, `brightness`, `saturation` tune it. Name a `light` as well to keep its lamps. In a shot, `light: { "environment": [-40, 10] }` slides the reflections and `light: { "sky": [0.3, 1] }` brings them up.
+- `wallpaper: "rose"` is a drawn backdrop: `{ "id": "silk", "colors": ["#07164a", "#1f52d8", "#7db4ff", "#eef6ff"], "detail": 0.4, "speed": 0.5 }` takes brand colours and moves slowly. An environment without `show` goes with it.
+- Both can be set by hand or over time with `set`: `bg/style`, `bg/c0` to `bg/c3`, `bg/detail`, `bg/zoom`, `bg/angle`, `bg/ox`, `bg/oy`, `bg/blur`, `bg/grain`, `bg/speed`, `bg/sat`, `bg/dim`, `rig/envTurn`, `rig/envLevel`. `dev:<id>/screens/main/wall` is the desktop or lock screen wallpaper.
 - Studio is path traced: the screen lights the desk, the desk reflects the screen. Realtime only approximates it, so judge light in Studio.
 
 ## effects

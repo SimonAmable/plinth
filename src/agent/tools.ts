@@ -28,6 +28,8 @@ import { openFile, packFile } from '../core/project'
 import { DEVICES } from '../engine/devices/library'
 import { RIGS } from '../engine/rigs'
 import { SETS } from '../engine/sets'
+import { ENVS } from '../engine/environments'
+import { PAPERS, STYLES } from '../core/papers'
 import { FONTS } from '../fonts'
 import { EASES } from '../core/ease'
 import { INTROS } from '../core/overlays'
@@ -169,6 +171,10 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
       list(SETS, s => `${s.id}: ${s.name}`),
       '\n# Lights',
       list(RIGS, r => `${r.id}: ${r.name}. ${r.note}`),
+      '\n# Environments (`stage.environment`): what metal and glass reflect, shown behind the cast with `show`',
+      list(ENVS, e => `${e.id}: ${e.name}. ${e.note}`),
+      `\n# Wallpapers (\`stage.wallpaper\`). Patterns: ${STYLES.join(', ')}`,
+      list(PAPERS, p => `${p.id}: ${p.name}. ${p.note}`),
       '\n# Looks',
       list(Object.entries(LOOKS), ([k, v]) => `${k}: ${v.note}`),
       '\n# Effects (`effects` in a film, `effects` in `set`). Every number can be keyframed',

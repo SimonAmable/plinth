@@ -33,6 +33,7 @@ export interface ScreenItem {
   url: string
   dark: boolean
   status: boolean
+  /** desktop behind the window: a wallpaper's id or a picture's; left out, the plain blue one */ wall?: string
   brightness: number
   glow: number
   gloss: number
@@ -75,7 +76,7 @@ export interface ScreenItem {
   meltFlow?: number
   meltVivid?: number
   meltKeep?: number
-  /** what an empty phone shows */ demo?: 'lock' | 'notice' | 'notice-light'
+  /** what an empty display shows: `lock`, `notice`, `notice-light`, or an invented app such as `app:money` */ demo?: string
   title?: string
   note?: string
 }
@@ -209,6 +210,7 @@ export interface LightItem {
   goboScale: number
   goboDist: number
   goboRot: number
+  /** the lamp that stands for the sun of the surroundings; it turns with them */ env?: boolean
   seed: number
 }
 export interface Doc {
@@ -253,7 +255,8 @@ export interface Doc {
   groups?: Group[]
   blocks?: Block[]
   bg: {
-    kind: 'color' | 'linear' | 'radial' | 'mesh' | 'image' | 'none'
+    /** `paper` is a wallpaper in the four colours, `env` the surroundings of `rig.envMedia` */ kind:
+      'color' | 'linear' | 'radial' | 'mesh' | 'image' | 'none' | 'paper' | 'env'
     c0: string
     c1: string
     c2: string
@@ -263,6 +266,17 @@ export interface Doc {
     media?: string
     blur: number
     fade: number
+    fit?: 'cover' | 'contain' | 'stretch'
+    /** size of a picture or wallpaper; for the surroundings, how narrow the view is (1 is the camera's own) */ zoom?: number
+    sat?: number
+    dim?: number
+    /** shift across and down, as a share of the frame */ ox?: number
+    oy?: number
+    /** wallpaper: pattern, how busy it is, film grain, and how fast it moves (0 stands still) */ style?: string
+    /** the ready-made wallpaper these settings came from */ paper?: string
+    detail?: number
+    grain?: number
+    speed?: number
   }
   set: { kind: string; color: string; color2: string; rough: number; gloss: number; scale: number }
   shadow: { kind: 'floor' | 'wall' | 'none'; strength: number; tint: string; ambient: number; distance: number }
@@ -275,7 +289,9 @@ export interface Doc {
     ground: string
     ambient: number
     /** black cards that put dark lines into metal and keep glass black */ cards?: number
-    envMedia?: string
+    /** the surroundings: `env:beach` for one that ships with the app, or the id of a file */ envMedia?: string
+    /** how bright they are */ envLevel?: number
+    /** turns them, and the sun they came with, without touching the other lamps */ envTurn?: number
     envVisible: boolean
   }
   exposure: number
@@ -487,12 +503,26 @@ export function resolvePath(d: any, path: string): [any, string] | null {
   }
   return [o, rest[rest.length - 1]]
 }
+/** What a value is when a document does not mention it. */
+const REST: Record<string, number> = {
+  'bg/zoom': 1,
+  'bg/sat': 1,
+  'bg/dim': 1,
+  'bg/ox': 0,
+  'bg/oy': 0,
+  'bg/detail': 0.5,
+  'bg/grain': 0.06,
+  'bg/speed': 0,
+  'rig/envLevel': 1,
+  'rig/envTurn': 0,
+}
 export const getProp = (d: Doc, path: string): number | string => {
   const r = resolvePath(d, path)
   return r
     ? (r[0][r[1]] ??
         (r[1] === 'haloColor2' ? r[0].haloColor : undefined) ??
         (r[1] === 'matSpeed' || r[1] === 'matDepth' ? 1 : undefined) ??
+        REST[path] ??
         fxDefault(path)!)
     : 0
 }
@@ -586,7 +616,7 @@ export function evalDoc(d: Doc, t: number, still = false): Doc {
   }
   for (const f of fs) {
     const r = resolvePath(o, f.path),
-      v = r && (r[0][r[1]] ?? fxDefault(f.path))
+      v = r && (r[0][r[1]] ?? REST[f.path] ?? fxDefault(f.path))
     if (r && typeof v === 'number') r[0][r[1]] = following(f, v, t, d.heard)
   }
   if (o.cam.hand) handheld(o.cam, t)
@@ -662,6 +692,16 @@ export const PROP_NAMES: Record<string, string> = {
   c3: 'Colour 4',
   color: 'Colour',
   rotate: 'Rotate lights',
+  envTurn: 'Turn surroundings',
+  envLevel: 'Surroundings',
+  zoom: 'Size',
+  sat: 'Saturation',
+  dim: 'Brightness',
+  ox: 'Across',
+  oy: 'Down',
+  detail: 'Detail',
+  grain: 'Grain',
+  speed: 'Speed',
   intensity: 'Light level',
   exposure: 'Exposure',
   angle: 'Angle',

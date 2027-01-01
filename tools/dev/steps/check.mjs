@@ -65,6 +65,67 @@ export default async ({ p, shot }) => {
     await p.getByRole('button', { name: 'Redo' }).click()
     return a === n - 1 && (await D()).devices.length === n
   })
+  await step('environment: pick one, show it, turn it, take it away', async () => {
+    await rail('Environment')
+    await p.getByRole('button', { name: 'Beach', exact: true }).click()
+    await p.waitForFunction(() => plinth.app().doc.rig.envMedia === 'env:beach')
+    const a = await D()
+    await p.getByRole('switch', { name: /Show the environment/ }).click()
+    const b = await D()
+    await p
+      .getByRole('textbox', { name: 'Turn' })
+      .or(p.getByLabel('Turn', { exact: true }))
+      .first()
+      .focus()
+    await p.getByRole('button', { name: 'None', exact: true }).click()
+    const c = await D()
+    return (
+      a.set.kind !== 'none' &&
+      b.bg.kind === 'env' &&
+      b.set.kind === 'none' &&
+      !c.rig.envMedia &&
+      c.bg.kind !== 'env' &&
+      c.rig.lights.length > 0 &&
+      c.rig.lights.every(l => !l.env)
+    )
+  })
+  await step('wallpaper, colour and photo backgrounds', async () => {
+    await rail('Background')
+    const tab = n => p.getByRole('radiogroup', { name: 'Kind of background' }).getByText(n, { exact: true }).click()
+    await tab('Wallpaper')
+    await p.getByRole('button', { name: 'Dunes', exact: true }).click()
+    const a = (await D()).bg
+    await tab('Colour')
+    await p.getByRole('button', { name: 'Blend', exact: true }).click()
+    const b = (await D()).bg
+    await tab('Photo')
+    const pick = p.waitForEvent('filechooser')
+    await p.getByRole('button', { name: /Add a picture or video/ }).click()
+    await (await pick).setFiles('public/thumbs/w-rose.webp')
+    await p.waitForFunction(() => plinth.app().doc.bg.kind === 'image')
+    await p.getByRole('radio', { name: 'Stretch' }).click()
+    const c = (await D()).bg
+    await tab('Set')
+    await p.getByRole('button', { name: 'Marble' }).click()
+    return (
+      a.kind === 'paper' &&
+      a.style === 'dunes' &&
+      b.kind === 'mesh' &&
+      c.fit === 'stretch' &&
+      (await D()).set.kind === 'marble'
+    )
+  })
+  await step('a template plays while the pointer is on it', async () => {
+    await rail('Templates')
+    const t = p.getByRole('button', { name: 'Floating trio' })
+    await t.hover()
+    const v = t.locator('video')
+    await v.waitFor({ state: 'attached' })
+    await p.waitForFunction(() => document.querySelector('.tile video')?.currentTime > 0.1)
+    await p.mouse.move(700, 300)
+    await w(100)
+    return !(await p.locator('.tile video').count())
+  })
   await step('switch set, light', async () => {
     await rail('Background')
     await p.getByRole('button', { name: 'Marble' }).click()

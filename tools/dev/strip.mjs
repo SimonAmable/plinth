@@ -6,7 +6,7 @@ const [id, ts, size = '800x450', spp = '8', eng = 'rt', js = ''] = process.argv.
   [w, h] = size.split('x').map(Number)
 await withPage(
   async p => {
-    await p.goto('http://127.0.0.1:5199/lab.html')
+    await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/lab.html')
     await p.waitForFunction('window.ready', null, { timeout: 30000 })
     const ok = await Promise.race([
       p.evaluate(

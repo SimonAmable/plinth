@@ -20,7 +20,9 @@ import { stage } from './stage'
 import { TEMPLATES } from './templates'
 import { mul, RX, RY, RZ, S, T } from '../engine/geom/cad'
 import { importModel } from '../engine/gltf'
-import { restoreEnv } from './hdr'
+import { envIds, restoreEnv } from './hdr'
+import { paperDef } from './papers'
+import { ENV } from '../engine/environments'
 export type Mode = 'auto' | 'realtime' | 'studio'
 export interface Toast {
   id: string
@@ -238,8 +240,9 @@ let blank: Doc | null = null // opened from a template and not changed since: re
 export async function openDoc(d: Doc, fresh = false) {
   if (blank && blank !== d && app().doc === blank) await db.del('docs', blank.id)
   blank = fresh ? d : null
-  await restoreEnv(d.rig.envMedia)
-  await loadMedia([...mediaIds(d)].filter(i => i !== d.rig.envMedia))
+  const places = envIds(d)
+  await Promise.all([...places].map(restoreEnv))
+  await loadMedia([...mediaIds(d)].filter(i => !places.has(i)))
   await loadModels(d)
   tag = ''
   set(s => ({
@@ -267,13 +270,17 @@ export const mediaIds = (d: Doc) =>
     [
       ...d.devices.flatMap(v => [
         v.model ?? '',
-        ...Object.values(v.screens).flatMap(s => [...s.clips.map(c => c.media), ...s.layers.map(l => l.media)]),
+        ...Object.values(v.screens).flatMap(s => [
+          s.wall ?? '',
+          ...s.clips.map(c => c.media),
+          ...s.layers.map(l => l.media),
+        ]),
       ]),
       ...d.overlays.map(o => o.media ?? ''),
       d.bg.media ?? '',
-      d.rig.envMedia ?? '',
+      ...envIds(d),
       ...d.audio.map(a => a.media),
-    ].filter(Boolean)
+    ].filter(i => i && !i.startsWith(ENV) && !paperDef(i))
   )
 export async function loadModels(d: Doc) {
   for (const v of d.devices)
@@ -288,17 +295,19 @@ export async function loadModels(d: Doc) {
         }
     }
 }
-export async function applyTemplate(id: string) {
-  const t = TEMPLATES.find(q => q.id === id)!,
-    d = t.make(),
-    old = app().doc
-  // keep the artwork already placed: swap it into the new scene in order
+/** Keep the artwork already placed in `old`: swap it into the new scene in order. */
+export function wearArt(d: Doc, old: Doc) {
   const art = old.devices.flatMap(v => Object.values(v.screens).filter(s => s.clips.length))
   let i = 0
   if (art.length)
     for (const v of d.devices)
       for (const k in v.screens)
         v.screens[k] = { ...v.screens[k], ...structuredClone(art[i++ % art.length]), chrome: v.screens[k].chrome }
+}
+export async function applyTemplate(id: string) {
+  const t = TEMPLATES.find(q => q.id === id)!,
+    d = t.make()
+  wearArt(d, app().doc)
   await openDoc(d, true)
   seek(Math.min(t.at ?? 0, d.duration))
 }

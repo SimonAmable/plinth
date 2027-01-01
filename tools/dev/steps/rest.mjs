@@ -17,7 +17,7 @@ export default async ({ p, c, shot }) => {
   p.setDefaultTimeout(6000)
   await S(() => plinth.useApp.setState({ mode: 'realtime' }))
   await step('record a window', async () => {
-    await p.getByRole('button', { name: 'Content', exact: true }).click()
+    await p.getByRole('button', { name: 'Media', exact: true }).click()
     await S(() => {
       navigator.mediaDevices.getDisplayMedia = async () => {
         const c = document.createElement('canvas')
@@ -40,7 +40,7 @@ export default async ({ p, c, shot }) => {
         return s
       }
     })
-    await p.getByRole('button', { name: 'Record a window or tab' }).click()
+    await p.getByRole('button', { name: 'Record a window' }).click()
     await p.waitForTimeout(2000)
     await S(() => window.__end())
     await p.waitForTimeout(2500)
@@ -53,11 +53,11 @@ export default async ({ p, c, shot }) => {
     })
   })
   await step('installed font', async () => {
-    await S(() => plinth.applyTemplate('launch'))
+    await S(() => plinth.applyTemplate('firstlight'))
     await p.waitForTimeout(800)
     await S(() => {
-      plinth.useApp.setState({ sel: 'ov:' + plinth.app().doc.overlays[0].id })
-      plinth.seek(11)
+      plinth.useApp.setState({ sel: 'ov:' + plinth.app().doc.overlays[0].id, lib: '@' })
+      plinth.seek(8)
       window.queryLocalFonts = async () => ['Georgia', 'Impact', 'Verdana'].map(family => ({ family }))
     })
     await p

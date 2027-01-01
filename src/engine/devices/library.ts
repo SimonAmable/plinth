@@ -10,6 +10,8 @@ import {
   mbp14,
   monitorPanel,
   monitorStand,
+  ultra49,
+  ultraCase,
   watch46,
   watchBand,
   watchCase,
@@ -478,6 +480,31 @@ export const DEVICES: DeviceDef[] = [
     rotatable: false,
   },
   {
+    id: 'watch-ultra',
+    name: 'Watch Ultra 4',
+    group: 'Watches',
+    blurb: 'Flat crystal in titanium, guarded crown, scalloped band',
+    colors: [
+      C('Natural', '#b5aca1', '#b5aca1', { metal: 'blast', accent: '#d5d0c6' }),
+      C('Black', '#3a3a3c', '#2c2c2e', { metal: 'blast', accent: '#1c1c1e' }),
+      C('Natural, navy band', '#b5aca1', '#b5aca1', { metal: 'blast', accent: '#26344d' }),
+    ],
+    screens: [
+      {
+        id: 'main',
+        name: 'Screen',
+        nodes: ['case'],
+        px: ultra49.px,
+        rect: { w: 3.29, h: 4.005, r: 0.91, cx: 0, cy: 0 },
+      },
+    ],
+    params: [],
+    build: () => ({ case: ultraCase(ultra49), band: watchBand(ultra49) }),
+    pose: () => ({ case: I, band: I }),
+    size: [4.4, 6.2, 6],
+    rotatable: false,
+  },
+  {
     id: 'phone-generic',
     name: 'Any phone',
     group: 'Generic',
@@ -599,6 +626,7 @@ export function slotMaterials(d: DeviceDef, c: Colorway, style: Style): Record<s
   m.hinge = { color: mixC(fr, black, 0.86), metal: 0.8, rough: 0.42 }
   m.hingeMetal = { ...m.lensRing2, aniso: 0, misc: 0, rough: 0.2 }
   m.crown = { ...m.frame, rough: 0.22, finish: 'none' }
+  m.orange = { color: srgb('#ee6a2c'), rough: 0.38, spec: 0.5 }
   m.crownCap = { ...m.frame, rough: 0.16, finish: 'none' }
   m.band = {
     color: srgb(c.accent ?? '#222224'),

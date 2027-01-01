@@ -39,6 +39,10 @@ import { TEMPLATES, useSet as putSet } from '../core/templates'
 import { DEVICES } from '../engine/devices/library'
 import { applyRig, RIGS } from '../engine/rigs'
 import { SETS } from '../engine/sets'
+import { ENV, ENVS } from '../engine/environments'
+import { PAPERS } from '../core/papers'
+import { putPaper } from '../core/place'
+import { enterPlace } from './Backdrops'
 import { MOVES, runMove } from '../core/moves'
 import { newDoc, uid, type Doc } from '../core/doc'
 import { openFile, saveFile, scrollPack, setMayRun } from '../core/project'
@@ -1045,6 +1049,8 @@ function Palette() {
           ...TEMPLATES.map(t => [t.name, 'Template', () => void applyTemplate(t.id)] as [string, string, () => void]),
           ...DEVICES.map(t => [`Add ${t.name}`, 'Device', () => placeDevice(t.id)] as [string, string, () => void]),
           ...SETS.map(t => [t.name, 'Set', () => edit(d => putSet(d, t.id))] as [string, string, () => void]),
+          ...PAPERS.map(t => [t.name, 'Wallpaper', () => edit(d => putPaper(d, t.id))] as [string, string, () => void]),
+          ...ENVS.map(t => [t.name, 'Environment', () => void enterPlace(ENV + t.id)] as [string, string, () => void]),
           ...RIGS.map(t => [t.name, 'Light', () => edit(d => applyRig(d, t.id))] as [string, string, () => void]),
           ...MOVES.filter(m => m.for !== 'dev' || (dev && (!m.needs || m.needs(app().doc, dev)))).map(
             m =>

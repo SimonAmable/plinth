@@ -3,7 +3,7 @@ import { withPage } from './chrome.mjs'
 await withPage(
   async p => {
     p.on('console', m => console.log(m.text().slice(0, 600)))
-    await p.goto('http://127.0.0.1:5199/lab.html')
+    await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199') + '/lab.html')
     await p.waitForFunction('window.ready')
     await p.evaluate(async () => {
       const K = await import('/src/engine/pt/kernel.wgsl.ts'),
