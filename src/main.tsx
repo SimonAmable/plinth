@@ -119,9 +119,9 @@ function Top() {
     photo = useApp(s => s.photo),
     theme = useApp(s => s.theme)
   return (
-    <header className="top flex h-14 shrink-0 items-center gap-1.5 px-3">
+    <header className="top flex h-12 shrink-0 items-center gap-1.5 px-2 md:h-14 md:px-3">
       <input
-        className="name h-8 w-48 min-w-0 rounded-full bg-transparent px-3 font-medium outline-none hover:bg-secondary focus:bg-secondary"
+        className="name h-8 w-24 min-w-0 rounded-full bg-transparent px-2 font-medium outline-none hover:bg-secondary focus:bg-secondary sm:w-36 md:w-48 md:px-3"
         aria-label="Project name"
         value={name}
         spellCheck={false}
@@ -136,7 +136,7 @@ function Top() {
       />
       <span className="flex-1" />
       <span
-        className="saved well flex h-7 items-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap text-muted-foreground"
+        className="saved well hidden h-7 items-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap text-muted-foreground md:flex"
         role="status"
       >
         {saved === 'saved' && <Check className="size-3.5 text-go" />}
@@ -186,12 +186,18 @@ function Top() {
         </DropdownMenuContent>
       </DropdownMenu>
       <Tip text="Present full screen" keys="F">
-        <Button variant="ghost" size="icon" aria-label="Present full screen" onClick={present}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="hidden sm:inline-flex"
+          aria-label="Present full screen"
+          onClick={present}
+        >
           <Maximize />
         </Button>
       </Tip>
       <div
-        className="well flex h-9 items-center rounded-full p-[3px]"
+        className="well flex h-8 items-center rounded-full p-[3px] md:h-9"
         role="radiogroup"
         aria-label="What you are making"
       >
@@ -206,24 +212,26 @@ function Top() {
             role="radio"
             aria-checked={photo === v}
             className={cn(
-              'flex h-full items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              'flex h-full items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:px-3.5 md:text-[13px]',
               photo === v &&
                 'bg-go text-white shadow-[inset_0_1px_0_rgb(255_255_255/.25),0_1px_3px_rgb(0_0_0/.4)] hover:text-white'
             )}
             onClick={() => useApp.setState({ photo: v, playing: false })}
           >
-            <I className="size-4" />
-            {n}
+            <I className="size-3.5 md:size-4" />
+            <span className="hidden sm:inline">{n}</span>
           </button>
         ))}
       </div>
       <Button
         variant="default"
-        className="go h-9 rounded-full px-4 shadow-[inset_0_-1px_0_rgb(0_0_0/.12),0_1px_3px_rgb(0_0_0/.4)]"
+        className="go h-8 rounded-full px-3 shadow-[inset_0_-1px_0_rgb(0_0_0/.12),0_1px_3px_rgb(0_0_0/.4)] md:h-9 md:px-4"
         onClick={open('export')}
       >
         <Download />
-        Export {photo ? 'photo' : 'video'}
+        <span>
+          Export<span className="hidden sm:inline"> {photo ? 'photo' : 'video'}</span>
+        </span>
       </Button>
     </header>
   )
@@ -330,15 +338,15 @@ function App() {
   }, [])
   return (
     <TooltipProvider delayDuration={450} skipDelayDuration={200}>
-      <div className={cn('app flex h-full flex-col bg-app', show && 'present')}>
-        <div className="flex min-h-0 flex-1">
+      <div className={cn('app flex h-dvh w-full max-w-full flex-col overflow-hidden bg-app', show && 'present')}>
+        <div className="relative flex min-h-0 flex-1 max-md:flex-col-reverse">
           {!show && (
             <>
               <Rail menu={<Menu />} />
               {lib === '@' ? <Inspector /> : lib && <Library />}
             </>
           )}
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {!show && <Top />}
             <Viewport />
             {!show && !photo && (

@@ -313,6 +313,9 @@ export class Raster {
   private bgKey = ''
   private bgImg: CanvasImageSource | null = null
   private bgVer = 0
+  private rtType: THREE.TextureDataType = THREE.HalfFloatType
+  private rtSamples = 4
+  private rtFilter: THREE.MagnificationTextureFilter = THREE.LinearFilter
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
     this.gl = new THREE.WebGLRenderer({
       canvas: canvas as any,
@@ -322,8 +325,57 @@ export class Raster {
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     })
+    const mobile =
+      typeof navigator !== 'undefined' &&
+      (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+        (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches))
+    const raw = this.gl.getContext() as WebGL2RenderingContext
+    const hasFloatBuf = !!(
+      raw.getExtension('EXT_color_buffer_float') || raw.getExtension('EXT_color_buffer_half_float')
+    )
+    const hasHalfLin = !!raw.getExtension('OES_texture_half_float_linear')
+    const maxSamples = raw.getParameter(raw.MAX_SAMPLES) || 0
+    const probe = (type: THREE.TextureDataType, samples: number, filter: THREE.MagnificationTextureFilter) => {
+      const test = new THREE.WebGLRenderTarget(4, 4, {
+        type,
+        samples,
+        count: 3,
+        minFilter: filter,
+        magFilter: filter,
+        generateMipmaps: false,
+      })
+      try {
+        while (raw.getError() !== raw.NO_ERROR) {}
+        this.gl.setRenderTarget(test)
+        const ok =
+          raw.checkFramebufferStatus(raw.FRAMEBUFFER) === raw.FRAMEBUFFER_COMPLETE && raw.getError() === raw.NO_ERROR
+        this.gl.setRenderTarget(null)
+        return ok
+      } catch {
+        this.gl.setRenderTarget(null)
+        return false
+      } finally {
+        test.dispose()
+      }
+    }
+    const wantSamples = mobile ? 0 : Math.min(4, maxSamples)
+    const halfFilter = hasHalfLin ? THREE.LinearFilter : THREE.NearestFilter
+    if (hasFloatBuf && wantSamples > 0 && probe(THREE.HalfFloatType, wantSamples, halfFilter)) {
+      this.rtType = THREE.HalfFloatType
+      this.rtSamples = wantSamples
+      this.rtFilter = halfFilter
+    } else if (hasFloatBuf && probe(THREE.HalfFloatType, 0, halfFilter)) {
+      this.rtType = THREE.HalfFloatType
+      this.rtSamples = 0
+      this.rtFilter = halfFilter
+    } else {
+      this.rtType = THREE.UnsignedByteType
+      this.rtSamples = 0
+      this.rtFilter = THREE.LinearFilter
+    }
     this.gl.shadowMap.enabled = true
-    this.gl.shadowMap.type = THREE.VSMShadowMap
+    this.gl.shadowMap.type =
+      this.rtType === THREE.HalfFloatType && !mobile ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap
     this.gl.toneMapping = THREE.NoToneMapping
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace
     this.gl.autoClear = false
@@ -336,10 +388,11 @@ export class Raster {
     this.scene.add(this.bgMesh)
     this.cam.matrixAutoUpdate = false
     this.scene.matrixWorldAutoUpdate = true
+    const smSize = mobile ? 1024 : 2048
     for (let i = 0; i < 2; i++) {
       const s = new THREE.SpotLight(0xffffff, 0, 0, 0.5, 0.35, 2)
       s.castShadow = true
-      s.shadow.mapSize.set(2048, 2048)
+      s.shadow.mapSize.set(smSize, smSize)
       s.shadow.bias = -0.0004
       s.shadow.blurSamples = 16
       this.scene.add(s, s.target)
@@ -1059,18 +1112,19 @@ export class Raster {
     // Blit opaque HDR + backdrop into mipmapped refraction texture
     if (!this.transRT || this.transRT.width !== W || this.transRT.height !== H) {
       this.transRT?.dispose()
+      const useMip = this.rtFilter === THREE.LinearFilter
       this.transRT = new THREE.WebGLRenderTarget(W, H, {
-        type: THREE.HalfFloatType,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-        generateMipmaps: true,
+        type: this.rtType,
+        minFilter: useMip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter,
+        magFilter: this.rtFilter,
+        generateMipmaps: useMip,
         depthBuffer: false,
       })
     }
     if (!this.glassBackRT || this.glassBackRT.width !== W || this.glassBackRT.height !== H) {
       this.glassBackRT?.dispose()
       this.glassBackRT = new THREE.WebGLRenderTarget(W, H, {
-        type: THREE.HalfFloatType,
+        type: this.rtType,
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
         generateMipmaps: false,
@@ -1126,12 +1180,12 @@ export class Raster {
       this.post?.dispose()
       this.bloom.forEach(b => b.dispose())
       const o = {
-        type: THREE.HalfFloatType,
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
+        type: this.rtType,
+        minFilter: this.rtFilter,
+        magFilter: this.rtFilter,
         generateMipmaps: false,
       }
-      this.rt = new THREE.WebGLRenderTarget(W, H, { ...o, samples: 4, count: 3 })
+      this.rt = new THREE.WebGLRenderTarget(W, H, { ...o, samples: this.rtSamples, count: 3 })
       this.sum = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false, count: 2 })
       this.post = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false, count: 2 })
       this.bloom = Array.from(

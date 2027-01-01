@@ -98,16 +98,18 @@ export function Viewport() {
     const el = wrap.current!,
       fit = () => {
         const b = el.getBoundingClientRect(),
-          m = showing ? 0 : 18,
-          low = showing ? 0 : 60,
+          tight = b.width < 520,
+          m = showing ? 0 : tight ? 8 : 18,
+          low = showing ? 0 : tight ? 50 : 60,
           top = showing ? 0 : 4,
-          aw = b.width - m * 2,
-          ah = b.height - top - low,
+          aw = Math.max(64, b.width - m * 2),
+          ah = Math.max(64, b.height - top - low),
           k = Math.min(aw / W, ah / H) * zoom,
-          w = W * k,
-          h = H * k
+          w = Math.max(64, W * k),
+          h = Math.max(64, H * k),
+          dpr = Math.min(devicePixelRatio || 1, 2)
         setR({ x: (b.width - w) / 2, y: top + (ah - h) / 2, w, h })
-        stage?.size(w * devicePixelRatio, h * devicePixelRatio)
+        stage?.size(Math.round(w * dpr), Math.round(h * dpr))
       }
     fit()
     const o = new ResizeObserver(fit)
@@ -340,7 +342,7 @@ export function Viewport() {
     <main className="view relative flex min-h-0 min-w-0 flex-1 flex-col bg-stage">
       <div
         ref={wrap}
-        className={'stagewrap' + (drag ? ' drag' : '')}
+        className={'stagewrap touch-none' + (drag ? ' drag' : '')}
         onPointerDown={down}
         onContextMenu={e => e.preventDefault()}
         onDoubleClick={() => {

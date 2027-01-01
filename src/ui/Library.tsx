@@ -148,10 +148,10 @@ export function Rail({ menu }: { menu: ReactNode }) {
     live = useApp(s => s.live),
     lit = tab === '@' ? homeOf(sel) : tab
   return (
-    <div className="flex w-[82px] shrink-0 flex-col items-center border-r bg-background">
-      <div className="flex h-14 shrink-0 items-center">{menu}</div>
+    <div className="flex w-[82px] shrink-0 flex-col items-center border-r bg-background max-md:h-14 max-md:w-full max-md:flex-row max-md:border-t max-md:border-r-0 max-md:px-1">
+      <div className="flex h-14 shrink-0 items-center max-md:h-12 max-md:pr-1">{menu}</div>
       <nav
-        className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto [scrollbar-width:none]"
+        className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto [scrollbar-width:none] max-md:min-w-0 max-md:flex-row max-md:overflow-x-auto max-md:overflow-y-hidden"
         aria-label="Library"
       >
         {RAIL.map(([t, I, obj]) => (
@@ -170,7 +170,7 @@ export function Rail({ menu }: { menu: ReactNode }) {
           />
         ))}
       </nav>
-      <div className="flex flex-col items-center py-2">
+      <div className="flex flex-col items-center py-2 max-md:hidden">
         <RailBtn small I={Undo2} text="Undo" title="Ctrl Z" disabled={!past} onClick={undo} />
         <RailBtn small I={Redo2} text="Redo" title="Ctrl Shift Z" disabled={!fut} onClick={redo} />
         <RailBtn small I={Search} text="Ctrl+K" name="Search" onClick={() => useApp.setState({ dialog: 'command' })} />
@@ -194,7 +194,7 @@ export function Library() {
   return (
     <aside
       className={cn(
-        'lib flex shrink-0 flex-col overflow-hidden border-r bg-background',
+        'lib flex shrink-0 flex-col overflow-hidden border-r bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-14 max-md:z-40 max-md:h-[58dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-r-0 max-md:shadow-2xl',
         code ? 'w-[440px]' : 'w-[300px]'
       )}
       aria-label={tab}
@@ -203,7 +203,18 @@ export function Library() {
         <CodeEditor key={code} id={code} />
       ) : (
         <div className="shelf flex-1 overflow-y-auto px-3 pt-4 pb-8" key={tab}>
-          <h2 className="mb-3 px-1 text-[15px] font-semibold">{tab}</h2>
+          <div className="mb-3 flex items-center justify-between px-1">
+            <h2 className="text-[15px] font-semibold">{tab}</h2>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="md:hidden"
+              aria-label="Close panel"
+              onClick={() => useApp.setState({ lib: '' })}
+            >
+              <X />
+            </Button>
+          </div>
           {tab === 'Templates' ? (
             <Templates />
           ) : tab === 'Devices' ? (

@@ -78,7 +78,10 @@ export function Inspector() {
     [k, id] = sel.split(':')
   return (
     <aside
-      className={cn('insp flex w-[300px] shrink-0 flex-col border-r bg-background', animate && 'animating')}
+      className={cn(
+        'insp flex w-[300px] shrink-0 flex-col border-r bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-14 max-md:z-40 max-md:h-[58dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-r-0 max-md:shadow-2xl',
+        animate && 'animating'
+      )}
       aria-label="Properties"
     >
       <Subject />
@@ -229,6 +232,15 @@ function Subject() {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="md:hidden"
+        aria-label="Close panel"
+        onClick={() => useApp.setState({ lib: '' })}
+      >
+        <X />
+      </Button>
     </div>
   )
 }

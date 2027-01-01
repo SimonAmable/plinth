@@ -66,6 +66,11 @@ export class Stage {
   studioUp: Promise<void> = Promise.resolve()
   private async initStudio() {
     try {
+      const mobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+      if (mobile) {
+        this.note('Using fast Realtime renderer on mobile.')
+        return
+      }
       const d = await requestGpu()
       if (!d) {
         this.note('This browser has no WebGPU, so the studio renderer is off. Realtime still works.')

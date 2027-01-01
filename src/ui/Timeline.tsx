@@ -784,7 +784,7 @@ export function Transport() {
     keys = useApp(q => q.keys),
     dock = useApp(q => q.dock)
   return (
-    <div className="tbar flex h-12 shrink-0 items-center gap-1 border-t bg-background px-2.5">
+    <div className="tbar flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-t bg-background px-2.5 [scrollbar-width:none]">
       <Tip text="To the start" keys="Home" side="top">
         <Button variant="ghost" size="icon-sm" aria-label="Go to start" onClick={() => seek(0)}>
           <SkipBack />

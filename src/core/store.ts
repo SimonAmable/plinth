@@ -63,6 +63,7 @@ interface State {
   beats: number[]
   fontPick: { names: string[]; f: (n: string) => void } | null
 }
+const narrow = typeof window !== 'undefined' && window.innerWidth < 768
 export const useApp = create<State>(() => ({
   doc: newDoc(),
   sel: 'cam',
@@ -73,7 +74,7 @@ export const useApp = create<State>(() => ({
   animate: false,
   mode: 'auto',
   tool: 'turn',
-  lib: 'Templates',
+  lib: narrow ? '' : 'Templates',
   photo: false,
   block: '',
   also: [],
@@ -89,7 +90,7 @@ export const useApp = create<State>(() => ({
   present: false,
   live: false,
   theme: ((typeof localStorage !== 'undefined' && localStorage.getItem('plinth-theme')) || 'dark') as State['theme'],
-  dock: true,
+  dock: !narrow,
   code: '',
   exporting: false,
   beats: [],
