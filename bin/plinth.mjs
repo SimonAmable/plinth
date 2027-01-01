@@ -3,9 +3,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { Host, findOpen, pretty } from './lib/host.mjs'
+import { executeCode } from './lib/codemode.mjs'
 const HELP = `plinth <command> [film.json | project.plinth | template] [options]
 
-  guide [topic]              how to write a film (film, screens, camera, light, review)
+  exec <script.js | code>    run Plinth Code Mode script with typed plinth SDK (autoFix, macros, beats)
+  guide [topic]              how to write a film (codemode, film, screens, camera, light, review)
   catalog                    devices, sets, lights, looks, eases, fonts, templates
   check <film>               find mistakes without rendering
   look <film> -o sheet.jpg   contact sheet: start, middle and end of every shot
@@ -49,6 +51,7 @@ const [cmd, src] = pos
 if (
   !cmd ||
   ![
+    'exec',
     'guide',
     'catalog',
     'templates',
@@ -137,7 +140,16 @@ else if (cmd === 'work') {
       await host.start()
       if (cmd !== 'capture' || /\.mp4$/i.test(o.out ?? '')) await host.headless()
     }
-    if (cmd === 'guide') console.log(await h.tool('guide', { topic: src }))
+    if (cmd === 'exec') {
+      if (!src) throw new Error('Use: plinth exec <script.js | "inline async code">')
+      const isFile = fs.existsSync(src) && fs.statSync(src).isFile()
+      const scriptSrc = isFile ? fs.readFileSync(src, 'utf8') : src
+      const base = o.base ? path.resolve(o.base) : isFile ? path.dirname(path.resolve(src)) : process.cwd()
+      const out = await executeCode(scriptSrc, h, { base, note: tick })
+      if (out.logs?.length) console.log(out.logs.join('\n'))
+      if (out.result !== null) console.log(pretty(out.result))
+      if (out.image?.out) console.log('Sheet:', out.image.out)
+    } else if (cmd === 'guide') console.log(await h.tool('guide', { topic: src }))
     else if (cmd === 'catalog' || cmd === 'templates') {
       const t = await h.tool('catalog', {})
       console.log(cmd === 'catalog' ? t : t.split('# Templates\n')[1])

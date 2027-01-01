@@ -9,6 +9,8 @@ import { RIGS, applyRig } from '../engine/rigs'
 import { SETS } from '../engine/sets'
 import { FONTS } from '../fonts'
 import { useSet } from '../core/templates'
+import { MOVES, moveById, runMove } from '../core/moves'
+import { evalDoc } from '../core/doc'
 import { defaultGrade, type Grade } from '../engine/types'
 
 /**
@@ -104,6 +106,12 @@ export interface Shot {
       ease?: Ease
     }
   >
+  /** Built-in editor motion blocks (47 camera/device/light moves from catalog). */ moves?: {
+    id: string
+    target?: string
+    from?: number
+    to?: number
+  }[]
   titles?: Title[]
   /** Renderer for this shot. Left out, Plinth picks: Studio for glass, Realtime for the rest. */ engine?:
     'studio' | 'realtime'
@@ -154,6 +162,12 @@ export interface Film {
   stage?: Stage
   cast: Record<string, Actor>
   shots: Shot[]
+  /** Built-in editor motion blocks (47 camera/device/light moves from catalog). */ moves?: {
+    id: string
+    target?: string
+    from?: number
+    to?: number
+  }[]
   titles?: Title[]
   sound?: {
     src: string
@@ -462,7 +476,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
   starts.push(T)
   f.shots.forEach((s, i) => {
     const at = `shots[${i}]`
-    known(s, 'name seconds camera ease show hand stage look light play move titles engine', at)
+    known(s, 'name seconds camera ease show hand stage look light play move moves titles engine', at)
     if (!(s.seconds > 0)) err(at + '.seconds', 'Give the shot a length.')
     if (s.engine && !['studio', 'realtime'].includes(s.engine)) err(at + '.engine', 'Use "studio" or "realtime".')
     const ez = (e: Ease | undefined, p: string): Ease | undefined => {
@@ -772,6 +786,38 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     }
     d.tracks[q] = f.keys![p].map(([t, v, e]) => ({ t, v, ...(e ? { e } : {}) }))
   }
+  // Apply built-in editor motion blocks (`shots[i].moves`) onto compiled keyframes
+  f.shots.forEach((s, i) => {
+    const a = starts[i],
+      b = starts[i + 1]
+    ;(s.moves ?? []).forEach((mv, j) => {
+      const p = `shots[${i}].moves[${j}]`
+      known(mv, 'id target from to', p)
+      const m = moveById(mv.id)
+      if (!m) {
+        err(
+          p + '.id',
+          `Unknown move "${mv.id}".${near(
+            mv.id,
+            MOVES.map(x => x.id)
+          )}`
+        )
+        return
+      }
+      const pad = i > 0 && !(mv.from && mv.from > 0) ? 0.002 : 0,
+        t0 = a + (mv.from ?? 0) + pad,
+        dur = Math.max(0.05, (mv.to !== undefined ? a + mv.to : b - 0.002) - t0),
+        tid =
+          mv.target && mv.target !== 'camera' && mv.target !== 'cam' && mv.target !== 'light'
+            ? mv.target
+            : (s.show?.[0] ?? d.devices[0]?.id ?? '')
+      if (m.for === 'dev' && !dev.has(tid)) {
+        err(p + '.target', `Move "${mv.id}" needs a device target.${near(tid, [...dev.keys()])}`)
+        return
+      }
+      runMove(d, m, tid, t0, dur, evalDoc(d, t0))
+    })
+  })
   for (const v of d.devices) for (const s of Object.values(v.screens)) s.clips.sort((a, b) => a.start - b.start)
   ;(f.sound ?? []).forEach((s, i) => {
     known(s, 'src at trim seconds gain fadeIn fadeOut', `sound[${i}]`)

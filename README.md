@@ -24,8 +24,10 @@ plinth open         # opens the editor (without npm link: node bin/plinth.mjs op
 
 ## Built for humans and agents
 
-Plinth is built so an AI agent can direct, inspect, fix, and render films on its own — or drive your open editor live
-while you watch and undo anything you want.
+Plinth is **Code Mode native** (inspired by Cloudflare Code Mode & programmatic tool calling). Instead of ping-ponging
+dozens of brittle JSON calls, an AI agent writes concise async JavaScript against the typed `plinth` SDK — composing
+curated look systems, speed-ramped one-takes, rack-focus macro montages, beat-locked timing, and automatic geometry
+self-healing (`autoFix: true`) inside a single `execute` call.
 
 **MCP** (Claude Code, OpenAI Codex, Gemini, Cursor, and any MCP client):
 
@@ -33,15 +35,17 @@ while you watch and undo anything you want.
 claude mcp add plinth -- plinth mcp
 ```
 
-**Skill** (for terminal agents): copy [`skills/plinth`](skills/plinth) into your agent's skills folder.
+**Skills** (bundle both into your agent's skills folder):
+- [`skills/plinth`](skills/plinth) — Code Mode SDK, composable shot primitives, MCP & CLI workflow
+- [`skills/better-visuals`](skills/better-visuals) — reference-driven creative direction & visual critique discipline
 
 **Command line:**
 
 ```sh
-plinth quick app-launch --screen app.png -o launch.mp4  # 1-command film from a built-in recipe
-plinth guide                                            # full film-making guide written for agents
+plinth exec launch.js                                   # run Plinth Code Mode (SDK + autoFix + macros)
+plinth guide codemode                                   # read the typed Code Mode SDK reference
+plinth quick launch --screen app.png -o launch.mp4      # 1-command film from a built-in recipe
 plinth look film.json -o sheet.jpg                      # contact sheet across every shot
-plinth render film.json -o draft.mp4 --draft            # fast draft preview
 plinth render film.json -o film.mp4                     # 1080p/4K hardware-accelerated master
 plinth capture http://localhost:3000 -o tour.mp4 --steps steps.json
 ```

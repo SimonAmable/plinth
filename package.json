@@ -76,6 +76,8 @@
     "dist",
     "skills",
     "src/agent/schema.js",
+    "src/agent/sdk.mjs",
+    "src/agent/codemode.d.ts",
     "src/core/clock.js",
     "LICENSE",
     "THIRD_PARTY.md",

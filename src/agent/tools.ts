@@ -1,7 +1,10 @@
 import { TOOLS } from './schema.js'
 import guide from './guide.md?raw'
+import codemodeDts from './codemode.d.ts?raw'
 import { compileFilm, DEVICE_NAMES, FilmError, findMedia, LOOKS, type Film } from './film'
 import { buildRecipe, RECIPES, type RecipeOpts } from './recipes'
+import { LOOK_SYSTEMS } from './sdk.mjs'
+import { MOVES } from '../core/moves'
 import { contactSheet, shotTimes } from './look'
 import { encodeFrames, engineAt, frameBlob, frameKey } from './frames'
 import { review } from './review'
@@ -90,9 +93,14 @@ function doubts(f: Film, d: Doc) {
 }
 const RUN: Record<string, (a: Args) => Promise<unknown>> = {
   async guide({ topic }) {
+    if (topic === 'codemode') return '# Plinth Code Mode SDK (`execute` tool)\n\n```ts\n' + codemodeDts.trim() + '\n```'
     const parts = guide.split(/^## /m),
       head = parts.shift()!
-    if (!topic) return guide
+    if (!topic)
+      return (
+        guide +
+        '\n\n## Code Mode (`execute`)\nCall `guide({ topic: "codemode" })` for the typed `plinth` SDK reference.'
+      )
     const p = parts.find(q => q.toLowerCase().startsWith(topic))
     return p ? '## ' + p : head
   },
@@ -124,6 +132,10 @@ const RUN: Record<string, (a: Args) => Promise<unknown>> = {
       list(TEMPLATES, t => `${t.id}: ${t.name}, ${t.note}`),
       '\n# Quick-film recipes (one-call via quick_film)',
       list(RECIPES, r => `${r.id}: ${r.name}, ${r.note}`),
+      '\n# Curated Look Systems (Code Mode `plinth.film().look(id)`)',
+      list(Object.entries(LOOK_SYSTEMS), ([k, v]) => `${k}: ${(v as { note: string }).note}`),
+      '\n# Built-in motion blocks (`shots[i].moves`: { id, target?, from?, to? })',
+      list(MOVES, m => `${m.id} (${m.for}, ${m.dur}s): ${m.name} — ${m.note}`),
     ].join('\n')
   },
   async make_film({ film, files = [] as FileRef[] }) {

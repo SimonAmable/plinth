@@ -18,12 +18,29 @@ const WHEN = {
 /** `where: 'node'` tools need files or a browser of their own, so they only exist outside the page. */
 export const TOOLS = [
   {
+    name: 'execute',
+    where: 'node',
+    title: 'Run Plinth Code Mode script',
+    description:
+      'Preferred agent-native entry point (Cloudflare Code Mode pattern). Run async JavaScript inside a sandbox with the typed `plinth` SDK (`plinth.film`, `plinth.beats`, `.manifesto`, `.macroOptics`, `.macroKeyboard`, `.macroCrown`, `.macroGlass`, `.speedRampOneTake`, `.endCard`, `plinth.load(..., { autoFix: true })`, `plinth.still`, `plinth.look`, `plinth.render`). Compose multi-shot films, auto-fix framing warnings, and inspect contact sheets in ONE tool call. Call `guide({ topic: "codemode" })` for the full TypeScript signature.',
+    input: O(
+      {
+        code: S('Async JavaScript body using the injected `plinth` SDK. Return any JSON-serializable summary.'),
+        base: S('Optional base folder for relative media and output paths'),
+        timeoutMs: N('Optional execution timeout in ms (default 120000)'),
+      },
+      ['code']
+    ),
+  },
+  {
     name: 'guide',
     title: 'Read the guide',
     read: true,
     description:
-      'How to make a film with Plinth: the film format, how to write a screen in HTML or React, camera and light grammar, and the review routine. Read this before the first film.',
-    input: O({ topic: S('Leave out for the overview', { enum: ['film', 'screens', 'camera', 'light', 'review'] }) }),
+      'How to make a film with Plinth: Code Mode (`codemode`), the film format, how to write a screen in HTML or React, camera and light grammar, and the review routine. Read `codemode` first for the fastest workflow.',
+    input: O({
+      topic: S('Leave out for the overview', { enum: ['codemode', 'film', 'screens', 'camera', 'light', 'review'] }),
+    }),
   },
   {
     name: 'catalog',

@@ -2,6 +2,7 @@
 // Plinth for assistants, over stdio. Works on the editor the person has open, or on a hidden one of its own.
 import readline from 'node:readline'
 import { Host, findOpen, pretty } from './lib/host.mjs'
+import { executeCode } from './lib/codemode.mjs'
 import { TOOLS } from '../src/agent/schema.js'
 
 const send = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
@@ -33,8 +34,21 @@ async function call(name, args = {}, note) {
   if (!TOOLS.some(t => t.name === name)) throw new Error(`Unknown tool ${name}`)
   // following a render needs no page, and must not wait for one
   if (name === 'jobs') return [{ type: 'text', text: pretty(await new Host().tool('jobs', args)) }]
-  const h = await line(),
-    r = await h.tool(name, args, (p, s) => note?.(p, s)),
+  const h = await line()
+  if (name === 'execute') {
+    const out = await executeCode(args.code, h, { base: args.base, timeoutMs: args.timeoutMs, note })
+    const content = []
+    if (out.image) {
+      content.push({ type: 'image', data: out.image.data, mimeType: out.image.mimeType })
+    }
+    const textParts = []
+    if (out.result !== null) textParts.push(pretty(out.result))
+    if (out.logs?.length) textParts.push('Logs:\n' + out.logs.join('\n'))
+    if (out.image?.notes?.length) textParts.push('Review notes:\n' + out.image.notes.map(n => '- ' + n).join('\n'))
+    content.push({ type: 'text', text: textParts.join('\n\n') || 'Done.' })
+    return content
+  }
+  const r = await h.tool(name, args, (p, s) => note?.(p, s)),
     data = r?.blob ? r.blob.toString('base64') : r?.blob64
   return data
     ? [
@@ -75,7 +89,7 @@ readline
           capabilities: { tools: {}, prompts: {} },
           serverInfo: { name: 'plinth', title: 'Plinth', version: '2.0.0' },
           instructions:
-            'Plinth films apps and websites on real devices with a real lens. Call guide first, write a film, then look at it and fix what you see before rendering.',
+            'Plinth films apps and websites on real 3D devices with a real lens. Prefer Code Mode: call guide({ topic: "codemode" }) once, then use `execute` with the typed `plinth` SDK (composable shot primitives + autoFix + look) to build, inspect, and render films in minimal turns.',
         })
       case 'ping':
         return ok({})
