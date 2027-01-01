@@ -1,0 +1,97 @@
+{
+  "name": "plinth-studio",
+  "version": "2.0.0",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://simonamable.github.io/plinth/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SimonAmable/plinth.git"
+  },
+  "bugs": {
+    "url": "https://github.com/SimonAmable/plinth/issues"
+  },
+  "description": "Free, open-source studio for product films. Put a website, app, image or video on a real device and film it through a real lens. For people and for AI agents (MCP).",
+  "scripts": {
+    "dev": "vite --port 5199 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write src bin tools",
+    "check": "node tools/dev/uishot.mjs out/check tools/dev/steps/check.mjs",
+    "smoke": "node tools/dev/smoke.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/fraunces": "^6.0.2",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/inter-tight": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@fontsource-variable/space-grotesk": "^6.0.1",
+    "@fontsource/instrument-serif": "^6.0.0",
+    "@mediabunny/aac-encoder": "^1.66.8",
+    "@mediabunny/prores": "^1.66.8",
+    "@tailwindcss/browser": "^4.3.5",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "earcut": "^3.3.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "gifenc": "^1.0.3",
+    "lucide-react": "^1.97.0",
+    "manifold-3d": "^4.0.0",
+    "mediabunny": "^1.66.8",
+    "oidn-webgpu": "^0.7.1",
+    "playwright-core": "^1.66.1",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8",
+    "sucrase": "^3.35.1",
+    "tailwind-merge": "^3.7.3",
+    "three": "^0.188.0",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@webgpu/types": "^0.1.74",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "bin": {
+    "plinth": "bin/plinth.mjs",
+    "plinth-mcp": "bin/mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "skills",
+    "src/agent/schema.js",
+    "src/core/clock.js",
+    "LICENSE",
+    "THIRD_PARTY.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "keywords": [
+    "mockup",
+    "product video",
+    "3d",
+    "webgpu",
+    "path tracer",
+    "mcp",
+    "agent",
+    "device mockup"
+  ]
+}

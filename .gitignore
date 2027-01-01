@@ -1,0 +1,10 @@
+node_modules
+dist
+references
+.cache
+*.log
+out
+__pycache__
+.plinth-frames
+films/unican
+films/plinth

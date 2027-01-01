@@ -1,0 +1,16 @@
+export default async ({ p, shot }) => {
+  await p.getByRole('tab', { name: 'Style' }).click()
+  await p.getByRole('navigation', { name: 'Library' }).getByRole('button', { name: 'Light', exact: true }).click()
+  await p.waitForTimeout(400)
+  await p.getByRole('button', { name: 'Plinth menu' }).click()
+  await p.waitForTimeout(200)
+  await shot('dark')
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('Control+k')
+  await p.waitForTimeout(300)
+  await shot('dark-cmd')
+  await p.keyboard.press('Escape')
+  await p.getByRole('button', { name: 'Agent' }).click()
+  await p.waitForTimeout(300)
+  await shot('dark-agent')
+}

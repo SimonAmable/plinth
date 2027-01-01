@@ -1,0 +1,164 @@
+import type { MeshData } from './geom/mesh'
+export type V3 = [number, number, number]
+export interface ScreenRect {
+  slot: number
+  w: number
+  h: number
+  r: number
+  cx: number
+  cy: number
+  brightness: number
+  glow: number
+  /** honour the texture's alpha */ cutout?: boolean
+  hole?: { x: number; y: number; hw: number; hh: number; r?: number }
+}
+/** Linear-space material. Lengths are centimetres. */
+export interface Material {
+  kind?: 'pbr' | 'screen' | 'thinGlass' | 'glass'
+  color: V3
+  color2?: V3
+  metal?: number
+  rough?: number
+  aniso?: number
+  spec?: number
+  coat?: number
+  coatRough?: number
+  emission?: V3
+  film?: number
+  sheen?: number
+  smudge?: number
+  finish?:
+    | 'none'
+    | 'blast'
+    | 'brushed'
+    | 'weave'
+    | 'concrete'
+    | 'wood'
+    | 'plaster'
+    | 'ripple'
+    | 'leather'
+    | 'marble'
+    | 'terrazzo'
+  finishScale?: number
+  finishStrength?: number
+  ior?: number
+  absorb?: V3
+  /** pbr: 2 circular anisotropy, 3 vertical. glass: shadow leak. catcher: ambient weight. */
+  misc?: number
+  /** printed detail from the decal atlas: mixes color2 over color where the channel is set. Size in cm, centred on the origin of the part. */
+  decal?: { w: number; h: number; channel: 0 | 1 }
+  tex?: number
+  texScale?: number
+  screen?: ScreenRect
+}
+export const CAM = 1,
+  REFL = 2,
+  SHADOW = 4,
+  CATCH = 8,
+  ALL = 7
+export interface Instance {
+  mesh: MeshData
+  matrix: Float32Array
+  materials: Material[]
+  flags: number
+  id?: string
+  /** Backdrop walls turn with the camera so no orbit ever sees past their edge. */ spin?: boolean
+}
+export interface LightDef {
+  id?: string
+  name?: string
+  on?: boolean
+  shape: 'rect' | 'disc'
+  pos: V3
+  u: V3
+  v: V3
+  n: V3
+  w: number
+  h: number
+  color: V3
+  power: number
+  edge?: number
+  gradient?: number
+  spread?: number
+  visible?: boolean
+  reflect?: boolean
+  gobo?: { kind: number; distance: number; scale: number; rotation: number; seed: number }
+}
+export interface EnvData {
+  w: number
+  h: number
+  data: Float32Array
+  gain: number
+  rotation: number
+  visible: boolean
+}
+export interface CameraState {
+  pos: V3
+  x: V3
+  y: V3
+  z: V3
+  fovY: number
+  aperture: number
+  focus: number
+  shift: [number, number]
+  blades: number
+  bladeRot: number
+  anamorph: number
+  catEye: number
+}
+export interface RenderScene {
+  instances: Instance[]
+  lights: LightDef[]
+  env: EnvData
+}
+export interface Backdrop {
+  kind: 'color' | 'linear' | 'radial' | 'image' | 'mesh' | 'none'
+  colors: V3[]
+  angle?: number
+  spread?: number
+  center?: [number, number]
+  blur?: number
+  gain?: number
+  shadow: number
+  shadowTint?: V3
+  transparent?: boolean
+  fade?: { x: number; y: number; rx: number; ry: number; soft: number } | null
+}
+export const TONES = ['neutral', 'film', 'soft', 'linear'] as const
+export interface Grade {
+  tone: (typeof TONES)[number]
+  bloom: number
+  bloomThreshold: number
+  halation: number
+  vignette: number
+  grain: number
+  aberration: number
+  temperature: number
+  tint: number
+  contrast: number
+  saturation: number
+  lift: number
+  /** light from bright displays spreading in the lens */ glare?: number
+  /** horizontal anamorphic flare */ streak?: number
+}
+export const defaultGrade: Grade = {
+  tone: 'neutral',
+  bloom: 0.25,
+  bloomThreshold: 1.4,
+  halation: 0,
+  vignette: 0,
+  grain: 0,
+  aberration: 0,
+  temperature: 0,
+  tint: 0,
+  contrast: 0,
+  saturation: 1,
+  lift: 0,
+}
+export const srgb = (hex: string): V3 => {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16)
+  return [n >> 16, (n >> 8) & 255, n & 255].map(v => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }) as V3
+}
