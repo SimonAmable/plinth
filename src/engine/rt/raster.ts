@@ -147,6 +147,7 @@ export class Raster {
   private endVPU = { value: new THREE.Matrix4() }
   private endMU = { value: new THREE.Matrix4() }
   private hasVelU = { value: 0 }
+  private heroU = { value: 1 }
   private vpU = { value: new THREE.Matrix4() }
   private envRotU = { value: 0 }
   private transU = { value: null as THREE.Texture | null }
@@ -301,12 +302,17 @@ export class Raster {
     ca: { value: 0 },
     tr: { value: 0 },
     streak: { value: 0 },
+    aux: { value: null },
+    beh: { value: null },
+    hasBeh: { value: 0 },
   }
   private fin = fsq(
-    `varying vec2 vUv; uniform sampler2D t,b,f; uniform int tone; uniform float bloom,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak; uniform vec2 tt; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } vec3 g=texture2D(b,vUv).rgb; c+=g*bloom+g*vec3(1.0,0.28,0.08)*halo; if(streak>0.0){ vec3 k=vec3(0.0); for(int i=-14;i<=14;i++){ float x=float(i)/14.0; k+=texture2D(b,vUv+vec2(x*abs(x)*0.42,0.0)).rgb*exp(-abs(x)*3.6); } vec3 e=max(k-vec3(0.25),0.0); c+=vec3(dot(e,vec3(0.3,0.5,0.2)))*vec3(0.42,0.68,1.0)*streak*0.012+e*streak*0.005; } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(grain>0.0) o+=(h1(gl_FragCoord.xy+seed)+h1(gl_FragCoord.xy+seed+17.3)-1.0)*grain*0.09; o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
+    `varying vec2 vUv; uniform sampler2D t,b,f,aux,beh; uniform int tone; uniform float bloom,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak,hasBeh; uniform vec2 tt; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } vec3 g=texture2D(b,vUv).rgb; c+=g*bloom+g*vec3(1.0,0.28,0.08)*halo; if(streak>0.0){ vec3 k=vec3(0.0); for(int i=-14;i<=14;i++){ float x=float(i)/14.0; k+=texture2D(b,vUv+vec2(x*abs(x)*0.42,0.0)).rgb*exp(-abs(x)*3.6); } vec3 e=max(k-vec3(0.25),0.0); c+=vec3(dot(e,vec3(0.3,0.5,0.2)))*vec3(0.42,0.68,1.0)*streak*0.012+e*streak*0.005; } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,vUv).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0) o+=(h1(gl_FragCoord.xy+seed)+h1(gl_FragCoord.xy+seed+17.3)-1.0)*grain*0.09; o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
     this.fU
   )
+  private behTex: THREE.CanvasTexture | null = null
+  private behOn = false
   private bgCanvas = new OffscreenCanvas(960, 540)
   private bgTex = new THREE.CanvasTexture(this.bgCanvas as any)
   private bgRT: THREE.WebGLRenderTarget | null = null
@@ -462,6 +468,21 @@ export class Raster {
       if (u && u.slot === i) u.tex.value = n.texture
     }
   }
+  setBehindImage(c: OffscreenCanvas | null) {
+    if (!c) {
+      this.behOn = false
+      return
+    }
+    if (!this.behTex) {
+      this.behTex = new THREE.CanvasTexture(c as any)
+      this.behTex.generateMipmaps = false
+      this.behTex.minFilter = this.behTex.magFilter = THREE.LinearFilter
+    } else if ((this.behTex.image as unknown) !== c) {
+      this.behTex.image = c as any
+    }
+    this.behTex.needsUpdate = true
+    this.behOn = true
+  }
   setBackdropImage(c: CanvasImageSource | null) {
     this.bgImg = c
     this.bgVer++
@@ -537,7 +558,7 @@ export class Raster {
           )
           .replace(
             /\}\s*$/,
-            'gl_FragColor.a*=1.0-smoothstep(0.35,0.75,vFar); vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_flat=gl_FragColor; gl_FragColor.rgb=vec3(0.0); pc_aux=vec4(vVz,vel,gl_FragColor.a); }'
+            'gl_FragColor.a*=1.0-smoothstep(0.35,0.75,vFar); vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_flat=gl_FragColor; gl_FragColor.rgb=vec3(0.0); pc_aux=vec4(vVz,vel,0.0); }'
           )
       }
     } else if (m.kind === 'glass') {
@@ -724,6 +745,7 @@ export class Raster {
       u.endVP = this.endVPU
       u.endM = this.endMU
       u.hasVel = this.hasVelU
+      u.hero = this.heroU
       u.alP = this.alPU
       u.alU = this.alUU
       u.alV = this.alVU
@@ -756,7 +778,7 @@ export class Raster {
         let f = sh.fragmentShader
           .replace(
             '#include <common>',
-            `#include <common>\nvarying vec3 vLp; varying vec3 vLn; varying float vWy; varying float vVz; varying vec4 vCurr,vNext; ${panel ? '' : 'varying vec3 vWp;'} uniform float p_clip,p_expo; uniform vec3 p_c2; ${MRT3} uniform float p_fs,p_fold,p_mk; uniform sampler2D p_mir; uniform samplerCube p_spe; uniform vec2 p_res; ${s || dec ? 'uniform sampler2D p_tex; uniform vec4 p_rect,p_hole,p_ctr; uniform vec3 p_pp; uniform int p_tone;' : ''} ${s ? PANELPX : ''} ${s ? TONE : ''} ${fin ? NOISE : ''} ${fin === 10 ? TRZ : ''} ${AREA_SPEC} float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }`
+            `#include <common>\nvarying vec3 vLp; varying vec3 vLn; varying float vWy; varying float vVz; ${panel ? '' : 'varying vec3 vWp;'} varying vec4 vCurr,vNext; uniform float p_clip,p_expo,p_hero; uniform vec3 p_c2; ${MRT3} uniform float p_fs,p_fold,p_mk; uniform sampler2D p_mir; uniform samplerCube p_spe; uniform vec2 p_res; ${s || dec ? 'uniform sampler2D p_tex; uniform vec4 p_rect,p_hole,p_ctr; uniform vec3 p_pp; uniform int p_tone;' : ''} ${s ? PANELPX : ''} ${s ? TONE : ''} ${fin ? NOISE : ''} ${fin === 10 ? TRZ : ''} ${AREA_SPEC} float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }`
           )
           .replace('#include <clipping_planes_fragment>', 'if(vWy<p_clip) discard;')
           .replace('#include <normal_fragment_begin>', FACING)
@@ -782,7 +804,7 @@ export class Raster {
           )
         f = f.replace(
           '#include <opaque_fragment>',
-          `#include <opaque_fragment>\npc_flat=vec4(${s ? 'flt' : 'vec3(0.0)'},gl_FragColor.a);\n{ vec2 _vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_aux=vec4(vVz${isThin ? '*0.05' : ''},_vel${isThin ? '*0.05' : ''},${isThin ? '0.05' : '1.0'}); }`
+          `#include <opaque_fragment>\npc_flat=vec4(${s ? 'flt' : 'vec3(0.0)'},gl_FragColor.a);\n{ vec2 _vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_aux=vec4(vVz${isThin ? '*0.05' : ''},_vel${isThin ? '*0.05' : ''},${isThin ? '0.05*p_hero' : 'p_hero'}); }`
         )
         if (dec)
           f = f.replace(
@@ -1343,6 +1365,9 @@ export class Raster {
     u.seed.value = seed % 97
     u.ca.value = G.aberration
     u.tr.value = f.bg.transparent ? 1 : 0
+    u.aux.value = this.rt!.textures[2]
+    u.beh.value = this.behOn ? this.behTex : null
+    u.hasBeh.value = this.behOn && !f.bg.transparent ? 1 : 0
     gl.setRenderTarget(null)
     gl.clear()
     gl.render(this.fin, quadCam)
@@ -1466,13 +1491,16 @@ export class Raster {
         m.matrixAutoUpdate = false
         m.frustumCulled = false
         m.userData.endM = new THREE.Matrix4()
+        m.userData.hero = 1
         m.onBeforeRender = () => {
           this.foldU.value = this.gl.getRenderTarget() === this.rt ? 0 : 1
+          this.heroU.value = m.userData.hero
           if (this.hasVelU.value > 0.5) this.endMU.value.copy(m.userData.endM)
         }
         this.scene.add(m)
       }
       m.visible = true
+      m.userData.hero = ins.id ? 1 : 0
       m.geometry = this.geometry(ins.mesh)
       const cat = !!(ins.flags & 8),
         pn = ins.id ? pan.find(q => q.id === ins.id && q.m !== ins.matrix) : undefined,

@@ -146,6 +146,25 @@ export class FilmBuilder {
     return this
   }
 
+  /** Place a sculptural 3D architectural prop (torus, sphere, cylinder, cube, capsule, cone, pyramid, panel, star, heart, arrow, triangle). */
+  prop(id, opts = {}) {
+    this._film.cast[id] = clone({
+      shape: opts.shape ?? 'torus',
+      material: opts.material ?? 'glass',
+      color: opts.color ?? '#eef3ff',
+      width: opts.width ?? opts.size ?? 10,
+      height: opts.height ?? opts.size ?? 10,
+      depth: opts.depth ?? opts.size ?? 10,
+      round: opts.round ?? 0.14,
+      at: opts.at ?? [0, 6, 0],
+      ...(opts.turn !== undefined ? { turn: opts.turn } : {}),
+      ...(opts.tilt !== undefined ? { tilt: opts.tilt } : {}),
+      ...(opts.roll !== undefined ? { roll: opts.roll } : {}),
+      ...(opts.scale !== undefined ? { scale: opts.scale } : {}),
+    })
+    return this
+  }
+
   sound(src, opts = {}) {
     this._film.sound ??= []
     this._film.sound.push({ src, ...opts })

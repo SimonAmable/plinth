@@ -41,7 +41,9 @@ those tools. Code lives in `src/`, nothing is generated.
 - **A block is a frame round ordinary keyframes** (`core/blocks.ts`). Stretch, reverse and strengthen rewrite those keys, so hand
   edits survive. Loose keys show as unnamed blocks and become real ones when touched. A multi-shot move takes the whole film.
 - **3D shapes are overlays of kind `text3d` with `shape` set**, flat ones are kind `shape` (`engine/shapes.ts`). Groups are parents
-  in `compose.ts`. The agent film format does not know shapes, labels, groups or blocks yet.
+  in `compose.ts`. Film JSON (`cast.<id>.shape`) and Code Mode SDK (`plinth.film().prop(...)`) support all 12 3D solids in glass, chrome, satin, clay and glow.
+- **Depth-layered `behind: true` overlays work on every set** (`raster.ts` writes a 4xMSAA hero mask to `pc_aux.w`; `BackdropImage` routes set-backed behind overlays to `setBehindImage`).
+- **Browser-native Code Mode Studio** (`src/agent/browserExec.ts` + `Agent` dialog in `src/ui/Dialogs.tsx`) runs `plinth.film()` + `autoFix` 100% locally in the browser tab with zero CLI or server.
 - **Upload canvases as plain RGBA, then copy into sRGB on the graphics card** (`upload` in `rt/raster.ts`). Straight into an sRGB
   texture takes the slow path, about 50 ms per display and frame.
 - **A backdrop is never blurred by the lens**, in either renderer. It has its own blur setting.

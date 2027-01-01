@@ -19,6 +19,25 @@ declare namespace plinth {
     shutter(amount?: number): this
     stage(stagePatch: Record<string, unknown>): this
     cast(id: string, actor: Record<string, unknown>): this
+    /** Place a sculptural 3D prop (torus, sphere, cylinder, cube, capsule, panel, cone, pyramid, etc.) in glass/chrome/satin/clay/glow. */
+    prop(
+      id: string,
+      opts?: {
+        shape?: 'cube' | 'sphere' | 'cylinder' | 'cone' | 'pyramid' | 'torus' | 'capsule' | 'panel' | 'arrow' | 'star' | 'heart' | 'triangle'
+        material?: 'chrome' | 'satin' | 'clay' | 'glass' | 'glow' | 'gloss'
+        color?: string
+        size?: number
+        width?: number
+        height?: number
+        depth?: number
+        round?: number
+        at?: [number, number, number]
+        turn?: number
+        tilt?: number
+        roll?: number
+        scale?: number
+      }
+    ): this
     sound(src: string, opts?: { at?: number; trim?: number; gain?: number }): this
     shot(name: string, spec: Record<string, unknown>): this
     /** Depth-layered behind-device manifesto headlines + closing punchline. */

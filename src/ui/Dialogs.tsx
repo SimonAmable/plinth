@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, Check, Copy, FileCode, Trash2, X } from 'lucide-react'
+import { ArrowUp, Check, Copy, FileCode, Play, Sparkles, Trash2, X } from 'lucide-react'
 import { toast as show, Toaster } from 'sonner'
 import {
   addLight,
@@ -42,6 +42,7 @@ import { SETS } from '../engine/sets'
 import { MOVES, runMove } from '../core/moves'
 import { newDoc, uid, type Doc } from '../core/doc'
 import { openFile, saveFile, scrollPack, setMayRun } from '../core/project'
+import { CODE_PRESETS, LLM_PROMPT, runBrowserCode, type BrowserExecResult } from '../agent/browserExec'
 import { cn } from '../lib/utils'
 import { Button } from './components/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from './components/command'
@@ -745,47 +746,171 @@ const Copyable = ({ text }: { text: string }) => {
 }
 function Agent() {
   const live = useApp(s => s.live),
+    [mode, setMode] = useState<'code' | 'connect'>('code'),
+    [preset, setPreset] = useState(CODE_PRESETS[0].id),
+    [code, setCode] = useState(CODE_PRESETS[0].code),
+    [busy, setBusy] = useState(false),
+    [err, setErr] = useState(''),
+    [res, setRes] = useState<BrowserExecResult | null>(null),
+    [copiedPrompt, setCopiedPrompt] = useState(false),
     [via, setVia] = useState<'claude' | 'mcp' | 'cli'>('claude')
+
+  const pickPreset = (id: string) => {
+    const p = CODE_PRESETS.find(q => q.id === id)
+    if (!p) return
+    setPreset(id)
+    setCode(p.code)
+    setErr('')
+    setRes(null)
+  }
+
+  const run = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      const r = await runBrowserCode(code, { autoplay: true })
+      setRes(r)
+      close()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Modal title="Let an agent drive" className="w-[min(560px,calc(100vw-32px))]" onClose={close}>
-      <div className="space-y-4 px-5 pt-1 pb-6">
-        <p className="text-pretty text-muted-foreground">
-          An agent can write a whole film as a short script: who is in it, what the camera sees, when it cuts. It looks
-          at its own contact sheets, fixes what is wrong, and everything it makes stays editable here.
-        </p>
+    <Modal
+      title="Code Mode & Agents"
+      className={mode === 'code' ? 'w-[min(780px,calc(100vw-32px))]' : 'w-[min(560px,calc(100vw-32px))]'}
+      onClose={close}
+    >
+      <div className="flex max-h-[78dvh] flex-col gap-3.5 overflow-y-auto px-5 pt-1 pb-6">
         <Seg
-          label="Connect with"
-          value={via}
-          set={setVia}
+          label="Mode"
+          value={mode}
+          set={setMode}
           className="h-8"
           items={[
-            ['claude', 'Claude Code'],
-            ['mcp', 'Any MCP client'],
-            ['cli', 'Terminal'],
+            ['code', 'Browser Code Mode'],
+            ['connect', 'MCP & CLI Agents'],
           ]}
         />
-        {via === 'claude' ? (
-          <Copyable text="claude mcp add plinth -- plinth mcp" />
-        ) : via === 'mcp' ? (
-          <Copyable text={'{ "mcpServers": { "plinth": { "command": "plinth", "args": ["mcp"] } } }'} />
+
+        {mode === 'code' ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {CODE_PRESETS.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => pickPreset(p.id)}
+                    className={cn(
+                      'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
+                      preset === p.id
+                        ? 'border-foreground/40 bg-foreground text-background'
+                        : 'border-border bg-secondary/60 text-muted-foreground hover:text-foreground'
+                    )}
+                    title={p.note}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard.writeText(LLM_PROMPT)
+                  setCopiedPrompt(true)
+                  toast('Copied Plinth Code Mode prompt for Claude / ChatGPT / Gemini')
+                  setTimeout(() => setCopiedPrompt(false), 1600)
+                }}
+              >
+                {copiedPrompt ? <Check className="size-3.5" /> : <Sparkles className="size-3.5" />}
+                {copiedPrompt ? 'Prompt copied' : 'Copy AI prompt'}
+              </Button>
+            </div>
+
+            <textarea
+              spellCheck={false}
+              aria-label="Plinth Code Mode script"
+              value={code}
+              onChange={e => setCode(e.target.value)}
+              onKeyDown={e => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault()
+                  void run()
+                }
+              }}
+              className="h-[300px] w-full resize-y rounded-lg border bg-secondary/70 p-3.5 font-mono text-[12px] leading-relaxed text-foreground outline-none focus:border-foreground/40"
+            />
+
+            {err && (
+              <pre className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 font-mono text-xs whitespace-pre-wrap text-destructive">
+                {err}
+              </pre>
+            )}
+
+            {res && (
+              <div className="rounded-lg border bg-secondary/50 p-3 text-xs text-muted-foreground">
+                Built <span className="font-medium text-foreground">{res.name}</span> ({res.seconds.toFixed(1)} s ·{' '}
+                {res.shots.length} shots){res.fixes.length ? ` · auto-fixed ${res.fixes.length}` : ''}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <Hint>
+                Runs 100% locally in this tab with auto-fixing geometry. Paste scripts from Claude, ChatGPT or Gemini, or
+                tweak the code and press <kbd className="font-mono">Ctrl+Enter</kbd>.
+              </Hint>
+              <Button variant="default" className="h-9 px-4" disabled={busy} onClick={() => void run()}>
+                <Play className="size-3.5" />
+                {busy ? 'Compiling...' : 'Run in Studio'}
+              </Button>
+            </div>
+          </>
         ) : (
-          <Copyable text={'plinth guide\nplinth look film.json\nplinth render film.json -o film.mp4'} />
+          <>
+            <p className="text-pretty text-muted-foreground">
+              Connect Claude Code, Codex, Cursor or Gemini over MCP. They use Plinth Code Mode (<code>execute</code>) to
+              compose films, inspect contact sheets, auto-fix framing and export locally — everything stays editable
+              here.
+            </p>
+            <Seg
+              label="Connect with"
+              value={via}
+              set={setVia}
+              className="h-8"
+              items={[
+                ['claude', 'Claude Code'],
+                ['mcp', 'Any MCP client'],
+                ['cli', 'Terminal'],
+              ]}
+            />
+            {via === 'claude' ? (
+              <Copyable text="claude mcp add plinth -- npx plinth-studio mcp" />
+            ) : via === 'mcp' ? (
+              <Copyable text={'{ "mcpServers": { "plinth": { "command": "npx", "args": ["plinth-studio", "mcp"] } } }'} />
+            ) : (
+              <Copyable text={'plinth exec film.js\nplinth look film.json -o sheet.jpg\nplinth render film.json -o film.mp4'} />
+            )}
+            <div>
+              <p className="mb-1.5 font-medium">Watch it work in this window</p>
+              <Copyable text="plinth open" />
+              <Hint className="pt-1.5">
+                {live
+                  ? 'This window is connected. Changes show up as the agent makes them.'
+                  : 'Opens the editor connected to your agent, so changes show up as they are made.'}
+              </Hint>
+            </div>
+            <div>
+              <p className="mb-1.5 font-medium">Film a running site</p>
+              <Copyable text="plinth capture http://localhost:3000 -o app.mp4" />
+              <Hint className="pt-1.5">Frame-exact recording with a real cursor. Put the result on any screen.</Hint>
+            </div>
+          </>
         )}
-        <div>
-          <p className="mb-1.5 font-medium">Watch it work in this window</p>
-          <Copyable text="plinth open" />
-          <Hint className="pt-1.5">
-            {live
-              ? 'This window is connected. Changes show up as the agent makes them.'
-              : 'Opens the editor connected to your agent, so changes show up as they are made.'}
-          </Hint>
-        </div>
-        <div>
-          <p className="mb-1.5 font-medium">Film a running site</p>
-          <Copyable text="plinth capture http://localhost:3000 -o app.mp4" />
-          <Hint className="pt-1.5">Frame-exact recording with a real cursor. Put the result on any screen.</Hint>
-        </div>
-        <Hint>The plinth command comes with the source: run npm link once in its folder.</Hint>
       </div>
     </Modal>
   )
@@ -897,7 +1022,7 @@ function Palette() {
             'View',
             () => setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark'),
           ],
-          ['Let an agent drive', 'Project', () => useApp.setState({ dialog: 'agent' })],
+          ['Code Mode & Agents', 'Project', () => useApp.setState({ dialog: 'agent' })],
           ['Cut to a new shot here', 'Edit', addCut],
           ['Show or hide the timeline', 'View', () => useApp.setState(s => ({ dock: !s.dock }))],
           ['Guides', 'View', () => useApp.setState(s => ({ guides: !s.guides }))],

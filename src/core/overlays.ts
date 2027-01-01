@@ -61,8 +61,7 @@ export function drawOverlays(g: G, d: Doc, f: Frame, t: number, W: number, H: nu
   g.save()
   g.setTransform(1, 0, 0, 1, 0, 0)
   for (const o of d.overlays) {
-    if (o.kind === 'text3d' || o.hidden || (o.behind && o.kind !== 'callout' && d.set.kind === 'none') !== behind)
-      continue
+    if (o.kind === 'text3d' || o.hidden || (o.behind && o.kind !== 'callout') !== behind) continue
     const { i, e } = phase(o, t),
       kind = e < 1 ? o.outro : o.intro,
       raw = Math.min(i, e),

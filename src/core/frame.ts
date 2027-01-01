@@ -8,17 +8,39 @@ import type { PathTracer } from '../engine/pt/tracer'
 /** Backdrop images and layers that sit behind the device are flattened into one picture both renderers use. */
 export class BackdropImage {
   private c?: OffscreenCanvas
+  private bc?: OffscreenCanvas
   private key = ''
-  private targets: { setBackdropImage(c: any): void }[] = []
-  add(t: { setBackdropImage(c: any): void }) {
+  private bKey = ''
+  private targets: { setBackdropImage(c: any): void; setBehindImage?(c: OffscreenCanvas | null): void }[] = []
+  add(t: { setBackdropImage(c: any): void; setBehindImage?(c: OffscreenCanvas | null): void }) {
     this.targets.push(t)
     this.key = ''
+    this.bKey = ''
   }
   apply(d: Doc, f: Frame, t: number, W: number, H: number) {
-    const behind =
-        d.set.kind === 'none' &&
-        d.overlays.some(o => o.behind && !o.hidden && (o.kind === 'text' || o.kind === 'image' || o.kind === 'shape')),
+    const hasBehind = d.overlays.some(
+        o => o.behind && !o.hidden && (o.kind === 'text' || o.kind === 'image' || o.kind === 'shape')
+      ),
+      behind = d.set.kind === 'none' && hasBehind,
+      setBehind = d.set.kind !== 'none' && hasBehind,
       img = d.bg.kind === 'image' ? picture(d.bg.media) : null
+    if (setBehind) {
+      const s = Math.min(1, 2048 / Math.max(W, H)),
+        bw = Math.max(2, Math.round(W * s)),
+        bh = Math.max(2, Math.round(H * s)),
+        bk = JSON.stringify([bw, bh, d.overlays.filter(o => o.behind), t, document.fonts.status])
+      if (bk !== this.bKey) {
+        this.bKey = bk
+        if (!this.bc || this.bc.width !== bw || this.bc.height !== bh) this.bc = new OffscreenCanvas(bw, bh)
+        const bg = this.bc.getContext('2d')!
+        bg.clearRect(0, 0, bw, bh)
+        drawOverlays(bg, d, f, t, bw, bh, true)
+        for (const q of this.targets) q.setBehindImage?.(this.bc)
+      }
+    } else if (this.bKey !== '') {
+      this.bKey = ''
+      for (const q of this.targets) q.setBehindImage?.(null)
+    }
     if (!behind && !img) return
     if (f.bg.transparent && !behind) return
     const s = Math.min(1, 4096 / Math.max(W, H)),

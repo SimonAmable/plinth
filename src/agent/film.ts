@@ -5,6 +5,7 @@ import { INTROS } from '../core/overlays'
 import { restY, sizeOf, standing } from '../core/compose'
 import { library } from '../core/media'
 import { DEVICES, defaultParams, deviceById, screensOf } from '../engine/devices/library'
+import { SOLIDS } from '../engine/shapes'
 import { RIGS, applyRig } from '../engine/rigs'
 import { SETS } from '../engine/sets'
 import { FONTS } from '../fonts'
@@ -122,12 +123,16 @@ export interface Actor {
   style?: 'real' | 'clay' | 'glass'
   tint?: string
   frost?: number
-  /** Solid 3D type or a logo (SVG or transparent PNG) instead of a device. */ word?: string
+  /** Solid 3D type, a logo (SVG or transparent PNG), or a 3D architectural prop shape instead of a device. */ word?: string
   logo?: string
+  shape?: string
   material?: Overlay['finish']
   color?: string
   size?: number
+  width?: number
+  height?: number
   depth?: number
+  round?: number
   font?: string
   weight?: number
   at?: Vec3
@@ -298,25 +303,33 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     if (!/^[a-z][\w-]*$/i.test(n)) err(at, 'Use a short name made of letters, digits and dashes.')
     known(
       a,
-      'device finish style tint frost word logo material color size depth font weight at turn tilt roll scale lay landscape open params screen',
+      'device finish style tint frost word logo shape material color size width height depth round font weight at turn tilt roll scale lay landscape open params screen',
       at
     )
-    if (a.word !== undefined || a.logo) {
+    if (a.word !== undefined || a.logo || a.shape !== undefined) {
       const stuff = a.material === ('neon' as string) ? 'glow' : (a.material ?? 'satin')
       if (!STUFF.includes(stuff)) err(at + '.material', `Unknown material "${a.material}".${near(stuff, STUFF)}`)
+      const solidIds = SOLIDS.map(s => s[0])
+      if (a.shape !== undefined && !solidIds.includes(a.shape))
+        err(at + '.shape', `Unknown 3D shape "${a.shape}".${near(a.shape, solidIds)}`)
+      const isShape = a.shape !== undefined
+      const sw = a.width ?? a.size ?? 8
+      const sh = a.height ?? a.size ?? 8
+      const sd = a.depth ?? a.size ?? 8
       const o = newOverlay('text3d', {
         id: n,
         name: n,
-        text: a.word ?? '',
-        media: media(a.logo, at + '.logo'),
+        text: isShape ? '' : (a.word ?? ''),
+        media: isShape ? undefined : media(a.logo, at + '.logo'),
+        ...(isShape ? { shape: a.shape, w: sw, h: sh, d: sd, round: a.round ?? 0.14 } : {}),
         font: a.font ?? 'Inter Tight',
         weight: a.weight ?? 700,
-        size: a.size ?? 6,
-        depth: a.depth ?? 1,
+        size: isShape ? 1 : (a.size ?? 6),
+        depth: isShape ? 1 : (a.depth ?? 1),
         color: a.color ?? '#ffffff',
         finish: stuff,
         x: a.at?.[0] ?? 0,
-        y: a.at?.[1] ?? (a.size ?? 6) / 2,
+        y: a.at?.[1] ?? (isShape ? sh / 2 : (a.size ?? 6) / 2),
         z: a.at?.[2] ?? 0,
         ry: a.turn ?? 0,
         rx: a.tilt ?? 0,
