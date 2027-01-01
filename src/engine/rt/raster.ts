@@ -147,7 +147,6 @@ export class Raster {
   private endVPU = { value: new THREE.Matrix4() }
   private endMU = { value: new THREE.Matrix4() }
   private hasVelU = { value: 0 }
-  private heroU = { value: 1 }
   private vpU = { value: new THREE.Matrix4() }
   private envRotU = { value: 0 }
   private transU = { value: null as THREE.Texture | null }
@@ -312,6 +311,8 @@ export class Raster {
     this.fU
   )
   private behTex: THREE.CanvasTexture | null = null
+  private behW = 0
+  private behH = 0
   private behOn = false
   private bgCanvas = new OffscreenCanvas(960, 540)
   private bgTex = new THREE.CanvasTexture(this.bgCanvas as any)
@@ -473,10 +474,16 @@ export class Raster {
       this.behOn = false
       return
     }
+    if (this.behTex && (this.behW !== c.width || this.behH !== c.height)) {
+      this.behTex.dispose()
+      this.behTex = null
+    }
     if (!this.behTex) {
       this.behTex = new THREE.CanvasTexture(c as any)
       this.behTex.generateMipmaps = false
       this.behTex.minFilter = this.behTex.magFilter = THREE.LinearFilter
+      this.behW = c.width
+      this.behH = c.height
     } else if ((this.behTex.image as unknown) !== c) {
       this.behTex.image = c as any
     }
@@ -520,10 +527,11 @@ export class Raster {
     return g
   }
   private keyOf = new WeakMap<Material, string>()
-  private material(m: Material, catcher: boolean, bg: Backdrop, panel?: Panel): THREE.Material {
+  private material(m: Material, catcher: boolean, bg: Backdrop, panel?: Panel, hero = true): THREE.Material {
     let k = this.keyOf.get(m)
     if (!k) this.keyOf.set(m, (k = JSON.stringify(m)))
     if (catcher) k = 'C' + bg.shadow + (bg.shadowTint ?? '')
+    else if (!hero) k += '|S'
     if (panel) k += '|' + panel.id
     let r = this.mats.get(k)
     if (r) return r
@@ -745,7 +753,6 @@ export class Raster {
       u.endVP = this.endVPU
       u.endM = this.endMU
       u.hasVel = this.hasVelU
-      u.hero = this.heroU
       u.alP = this.alPU
       u.alU = this.alUU
       u.alV = this.alVU
@@ -778,7 +785,7 @@ export class Raster {
         let f = sh.fragmentShader
           .replace(
             '#include <common>',
-            `#include <common>\nvarying vec3 vLp; varying vec3 vLn; varying float vWy; varying float vVz; ${panel ? '' : 'varying vec3 vWp;'} varying vec4 vCurr,vNext; uniform float p_clip,p_expo,p_hero; uniform vec3 p_c2; ${MRT3} uniform float p_fs,p_fold,p_mk; uniform sampler2D p_mir; uniform samplerCube p_spe; uniform vec2 p_res; ${s || dec ? 'uniform sampler2D p_tex; uniform vec4 p_rect,p_hole,p_ctr; uniform vec3 p_pp; uniform int p_tone;' : ''} ${s ? PANELPX : ''} ${s ? TONE : ''} ${fin ? NOISE : ''} ${fin === 10 ? TRZ : ''} ${AREA_SPEC} float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }`
+            `#include <common>\nvarying vec3 vLp; varying vec3 vLn; varying float vWy; varying float vVz; ${panel ? '' : 'varying vec3 vWp;'} varying vec4 vCurr,vNext; uniform float p_clip,p_expo; uniform vec3 p_c2; ${MRT3} uniform float p_fs,p_fold,p_mk; uniform sampler2D p_mir; uniform samplerCube p_spe; uniform vec2 p_res; ${s || dec ? 'uniform sampler2D p_tex; uniform vec4 p_rect,p_hole,p_ctr; uniform vec3 p_pp; uniform int p_tone;' : ''} ${s ? PANELPX : ''} ${s ? TONE : ''} ${fin ? NOISE : ''} ${fin === 10 ? TRZ : ''} ${AREA_SPEC} float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }`
           )
           .replace('#include <clipping_planes_fragment>', 'if(vWy<p_clip) discard;')
           .replace('#include <normal_fragment_begin>', FACING)
@@ -804,7 +811,7 @@ export class Raster {
           )
         f = f.replace(
           '#include <opaque_fragment>',
-          `#include <opaque_fragment>\npc_flat=vec4(${s ? 'flt' : 'vec3(0.0)'},gl_FragColor.a);\n{ vec2 _vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_aux=vec4(vVz${isThin ? '*0.05' : ''},_vel${isThin ? '*0.05' : ''},${isThin ? '0.05*p_hero' : 'p_hero'}); }`
+          `#include <opaque_fragment>\npc_flat=vec4(${s ? 'flt' : 'vec3(0.0)'},gl_FragColor.a);\n{ vec2 _vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_aux=vec4(vVz${isThin ? '*0.05' : ''},_vel${isThin ? '*0.05' : ''},${hero ? (isThin ? '0.05' : '1.0') : '0.0'}); }`
         )
         if (dec)
           f = f.replace(
@@ -838,6 +845,7 @@ export class Raster {
           m.coat ? 1 : 0,
           panel ? 1 : 0,
           isThin ? 1 : 0,
+          hero ? 1 : 0,
         ].join()
     }
     if (this.mats.size > 260) {
@@ -1491,21 +1499,18 @@ export class Raster {
         m.matrixAutoUpdate = false
         m.frustumCulled = false
         m.userData.endM = new THREE.Matrix4()
-        m.userData.hero = 1
         m.onBeforeRender = () => {
           this.foldU.value = this.gl.getRenderTarget() === this.rt ? 0 : 1
-          this.heroU.value = m.userData.hero
           if (this.hasVelU.value > 0.5) this.endMU.value.copy(m.userData.endM)
         }
         this.scene.add(m)
       }
       m.visible = true
-      m.userData.hero = ins.id ? 1 : 0
       m.geometry = this.geometry(ins.mesh)
       const cat = !!(ins.flags & 8),
         pn = ins.id ? pan.find(q => q.id === ins.id && q.m !== ins.matrix) : undefined,
         ms = ins.materials.map(q =>
-          this.material(q, cat, f.bg, pn && q.kind !== 'thinGlass' && q.kind !== 'glass' ? pn : undefined)
+          this.material(q, cat, f.bg, pn && q.kind !== 'thinGlass' && q.kind !== 'glass' ? pn : undefined, !!ins.id)
         )
       if (pn) for (const q of ms) this.setPanel((q as any).userData.u, pn)
       if (cat) ms[0].opacity = Math.min(1, f.bg.shadow)
