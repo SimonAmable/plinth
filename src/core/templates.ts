@@ -3,6 +3,7 @@ import { newDevice, newDoc, newOverlay, newScreen } from './doc'
 import { applyRig } from '../engine/rigs'
 import { SETS } from '../engine/sets'
 import { restY, sizeOf } from './compose'
+import { NOTICE } from './demo'
 import { moveById, runMove, writeKeys } from './moves'
 import type { Ease } from './ease'
 import { compileFilm } from '../agent/film'
@@ -521,6 +522,124 @@ export const TEMPLATES: Template[] = [
       fit: [16, 0.56],
       dev: [flat(P, { ry: 8, color: 1 })],
       moves: [['drift', 0, 6]],
+    }),
+  },
+  {
+    id: 'halo',
+    name: 'Halo touch',
+    note: 'A press sends light through the display and the air',
+    kind: 'Motion',
+    at: 4.6,
+    make: build('Halo touch', {
+      dur: 12,
+      rig: 'noir',
+      set: 'none',
+      bg: { kind: 'color', c0: '#1a1a1b' },
+      shadow: { strength: 0 },
+      cam: { tx: 0.1, ty: 12.7, tz: 0, az: -30, el: -14, roll: 17, dist: 17, focal: 60, fstop: 13 },
+      grade: { grain: 0.8, vignette: 0.12 },
+      dev: [
+        dv(P, {
+          screens: {
+            main: newScreen({
+              demo: 'notice',
+              ...NOTICE,
+              halo: 1,
+              haloSize: 1.15,
+              haloHue: 24,
+              touch: 0,
+              wave: 0,
+              glow: 1,
+              pixels: 0,
+            }),
+          },
+        }),
+      ],
+      then: d => {
+        d.rig.lights = d.rig.lights.slice(0, 1).map(l => ({ ...l, power: l.power * 0.12, visible: false }))
+        d.rig.ambient = 0.03
+      },
+      keys: [
+        [
+          'cam/az',
+          [
+            [0, -32, 'flow'],
+            [2.6, -28, 'flow'],
+            [5, -14, 'flow'],
+            [7, 2, 'flow'],
+            [8.6, 16, 'flow'],
+            [10.2, -12, 'flow'],
+            [12, -30],
+          ],
+        ],
+        [
+          'cam/el',
+          [
+            [0, -16, 'flow'],
+            [2.6, -14, 'flow'],
+            [5, -4, 'flow'],
+            [7, 5, 'flow'],
+            [8.6, 3, 'flow'],
+            [10.2, -9, 'flow'],
+            [12, -15],
+          ],
+        ],
+        [
+          'cam/roll',
+          [
+            [0, 19, 'flow'],
+            [2.6, 16, 'flow'],
+            [5, 8, 'flow'],
+            [7, -3, 'flow'],
+            [8.6, -7, 'flow'],
+            [10.2, 10, 'flow'],
+            [12, 18],
+          ],
+        ],
+        [
+          'cam/dist',
+          [
+            [0, 17, 'flow'],
+            [2.6, 17.5, 'flow'],
+            [5, 20, 'flow'],
+            [7, 31, 'flow'],
+            [8.6, 21, 'flow'],
+            [10.2, 18, 'flow'],
+            [12, 17],
+          ],
+        ],
+        [
+          'grade/wire',
+          [
+            [0, 0, 'hold'],
+            [1.3, 1, 'hold'],
+            [2.2, 0],
+          ],
+        ],
+        [
+          'dev:0/screens/main/touch',
+          [
+            [2.95, 0, 'out'],
+            [3.25, 1, 'smooth'],
+            [5.2, 0.85, 'smooth'],
+            [9.4, 1, 'smooth'],
+            [10.6, 0],
+          ],
+        ],
+        [
+          'dev:0/screens/main/wave',
+          [
+            [2.95, 0, 'settle'],
+            [3.9, 0.115, 'inout'],
+            [4.9, 0.06, 'inout'],
+            [6.1, 0.13, 'inout'],
+            [7.4, 0.085, 'inout'],
+            [8.6, 0.13, 'inout'],
+            [9.4, 0.1, 'inout'],
+            [10.6, 0.5],
+          ],
+        ],
+      ],
     }),
   },
   {

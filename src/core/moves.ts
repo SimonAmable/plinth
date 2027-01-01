@@ -920,6 +920,26 @@ export const MOVES: Move[] = [
     },
   },
   {
+    id: 'press',
+    name: 'Press wave',
+    note: 'A touch sends light across the display',
+    for: 'dev',
+    dur: 2.4,
+    run: c => {
+      const p = `dev:${c.id}/screens/${screenOf(c.d, c.id)}/`
+      c.abs(p + 'touch', [
+        [0, 0, 'out'],
+        [0.12, 1, 'smooth'],
+        [0.5, 0.9, 'smooth'],
+        [1, 0],
+      ])
+      c.abs(p + 'wave', [
+        [0, 0, SOFT],
+        [1, 1],
+      ])
+    },
+  },
+  {
     id: 'sweep',
     name: 'Light sweep',
     note: 'Highlights roll across the body',

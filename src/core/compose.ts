@@ -1,4 +1,4 @@
-import type { Doc, DeviceItem, Overlay } from './doc'
+import type { Doc, DeviceItem, Overlay, ScreenItem } from './doc'
 import type {
   Backdrop,
   CameraState,
@@ -8,9 +8,10 @@ import type {
   LightDef,
   Material,
   RenderScene,
+  Ripple,
   V3,
 } from '../engine/types'
-import { ALL, srgb } from '../engine/types'
+import { ALL, CAM, REFL, srgb } from '../engine/types'
 import { deviceById, deviceMeshes, defaultParams, screensOf, slotMaterials } from '../engine/devices/library'
 import { mul, RX, RY, RZ, S, T, type M4 } from '../engine/geom/cad'
 import { gradientEnv, blackCards, orbitCamera, softbox } from '../engine/studio'
@@ -43,6 +44,16 @@ export interface Panel {
 /** World position of a point on a display, 0 to 1 from its top left. */
 export const onPanel = (p: Panel, u: number, v: number): V3 =>
   apply(p.M, [p.rect.cx + (u - 0.5) * p.rect.w, p.rect.cy + (0.5 - v) * p.rect.h, p.lift])
+/** The press on a display, in centimetres from its centre. */
+export const rippleOf = (it: ScreenItem, w: number, h: number): Ripple => ({
+  x: ((it.touchX ?? 0.5) - 0.5) * w,
+  y: (0.5 - (it.touchY ?? 0.5)) * h,
+  hw: ((it.touchW ?? 0) * w) / 2,
+  hh: ((it.touchH ?? 0) * h) / 2,
+  front: (it.wave ?? 0) * h,
+  width: 0.1 * Math.min(w, h),
+  amp: Math.min(1.5, Math.max(0, it.touch ?? 0)),
+})
 export interface Model {
   mesh: MeshData
   mats: Record<string, Material>
@@ -314,7 +325,42 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
       })
       ids.push(v.id)
       if (q && !panels.has(slotKey(v.id, q.id)))
-        panels.set(slotKey(v.id, q.id), { M, rect: q.rect, lift: panelLift(ms[n]) })
+        panels.set(slotKey(v.id, q.id), {
+          M,
+          rect: q.rect,
+          lift: panelLift(ms[n]),
+        })
+      if (q && it?.halo && it.halo > 0.001) {
+        const R = q.rect,
+          size = Math.max(0.1, it.haloSize ?? 1.2),
+          reach = Math.ceil(size * 5),
+          m: Material = {
+            kind: 'halo',
+            color: [0, 0, 0],
+            tag: slotKey(v.id, q.id),
+            halo: {
+              slot: slots.get(slotKey(v.id, q.id)) ?? 0,
+              hw: R.w / 2,
+              hh: R.h / 2,
+              r: R.r,
+              size,
+              power: it.halo,
+              hue: (it.haloHue ?? 24) * D,
+              color: srgb(it.haloColor ?? '#b06bff'),
+              mix: it.haloMix ?? 0,
+              reach,
+              b: Math.min(1.6, it.brightness),
+              wave: rippleOf(it, R.w, R.h),
+            },
+          }
+        inst.push({
+          mesh: quad(Math.ceil(R.w) + reach * 2, Math.ceil(R.h) + reach * 2),
+          matrix: new Float32Array(mul(M, T(R.cx, R.cy, panelLift(ms[n]) + 0.03))),
+          flags: CAM | REFL,
+          id: slotKey(v.id, q.id) + '~halo',
+          materials: [m],
+        })
+      }
       if (q && it?.layers.length)
         for (const l of it.layers) {
           const md = library.get(l.media)?.meta
@@ -500,6 +546,7 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
     cam.focus = Math.abs(q[0] * cam.z[0] + q[1] * cam.z[1] + q[2] * cam.z[2])
   }
   cam.focus = Math.max(0.6, cam.focus - k.focus)
+  cam.wire = (d.grade.wire ?? 0) > 0.5
   for (const { i, o, at } of boards) {
     // the text's own right side has to stay on the right, so its z axis runs from the subject towards the lens
     const M = mul([...cam.x, 0, ...cam.y, 0, ...cam.z.map(v => -v), 0, ...at, 1], RZ(o.rot * D), S(o.size * o.scale))

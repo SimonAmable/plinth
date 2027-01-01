@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Backdrop, CameraState, LightDef, Material, V3 } from '../types'
+import type { Backdrop, CameraState, HaloDef, LightDef, Material, V3 } from '../types'
 import { TONES } from '../types'
 import type { Frame } from '../../core/compose'
 import { DECAL_SLOT } from '../devices/library'
@@ -44,6 +44,61 @@ const SPECP =
 const PANELPX = /* glsl */ `
 float bx(float x,float h,float w){ return clamp((h-abs(x))/w+0.5,0.0,1.0); }
 vec3 ppx(vec2 uv,float w0){ vec2 np=p_pp.x*vec2(1.0,p_rect.y/p_rect.x),pq=vec2(uv.x,1.0-uv.y)*np,id=floor(pq),f=pq-id-0.5; float w=max(w0,0.05); vec2 c0=(id+0.5)/np; vec3 c=textureLod(p_tex,vec2(c0.x,1.0-c0.y),0.0).rgb,k; if(p_pp.z<0.5) k=3.5*bx(f.y,0.41,w)*vec3(bx(f.x+0.33,0.125,w),bx(f.x,0.125,w),bx(f.x-0.33,0.125,w)); else { bool odd=fract((id.x+id.y)*0.5)>0.25; float g=bx(length(f+vec2(0.25,0.0)),0.18,w),q=bx(length(f-vec2(0.25,0.0)),0.25,w); k=vec3(odd?0.0:6.6*q,6.6*g,odd?6.6*q:0.0); } return c*(k+0.05); }`
+const SDR = 'float sdR(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }'
+const WORLDV = /* glsl */ `uniform mat4 p_endVP,p_endM; uniform float p_hasVel; varying vec3 vWp,vWn,vLp,vLn; varying float vVz; varying vec4 vCurr,vNext;
+void main(){ vec4 wp=modelMatrix*vec4(position,1.0),mv=viewMatrix*wp; vWp=wp.xyz; vLp=position; vLn=normal; vVz=max(0.05,-mv.z); vWn=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*mv; vCurr=gl_Position; vNext=p_hasVel>0.5?p_endVP*p_endM*vec4(position,1.0):gl_Position; }`
+const WORLDF =
+  'varying vec3 vWp,vWn,vLp,vLn; varying float vVz; varying vec4 vCurr,vNext; vec2 speed(){ return (vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; }'
+/** Light round a display. Same formula as haloLight in the path tracer. */
+const HALO = /* glsl */ `varying vec3 vLp; uniform sampler2D tex; uniform vec4 hA,hB,hC,hD; uniform vec3 hE; uniform float p_fold; ${MRT3} ${SDR}
+void main(){ vec2 q=vLp.xy; float sd=sdR(q,hA.xy,hA.z),reach=hE.y; if(sd>reach) discard;
+  vec2 wh=max(hB.zw,vec2(0.01)); float D=sdR(q-hB.xy,wh,min(wh.x,wh.y)*0.6),x=(D-hC.x)/max(hC.y,0.01),b=exp(-x*x),a=hC.z;
+  float S=hA.w*(1.0+0.5*a),ot=max(sd-a*(0.12+0.75*b)*hA.w,0.0),it=max(-sd,0.0);
+  vec2 dim=vec2(textureSize(tex,0)),e=clamp(q,-hA.xy*0.82,hA.xy*0.82); float lod=max(log2(max(dim.x,dim.y))-5.0,0.0); vec3 c=vec3(0.0); for(int i=0;i<16;i++){ float f=float(i)+0.5,g=f*2.39996; c+=textureLod(tex,clamp(e+vec2(cos(g),sin(g))*sqrt(f/16.0)*hA.x*0.42,-hA.xy*0.97,hA.xy*0.97)/(2.0*hA.xy)+0.5,lod).rgb; } c*=hE.z/16.0; c=max(c-min(c.r,min(c.g,c.b))*0.72,0.0);
+  float an=-hE.x*mix(2.1,0.1,clamp(0.5+0.5*(q.x+q.y*0.12)/hA.x,0.0,1.0))*exp(-ot/(S*1.6)),cs=cos(an); vec3 k=vec3(0.57735); c=max(c*cs+cross(k,c)*sin(an)+k*dot(k,c)*(1.0-cs),0.0); c=mix(c,hD.rgb,hD.w); c+=dot(c,vec3(0.3333))*0.13;
+  float p=(1.15*exp(-pow(ot/(0.2*S),1.5))+0.5*exp(-ot/(0.5*S)))*exp(-pow(it/(0.13*hA.w),1.05))*(1.0-smoothstep(reach*0.6,reach,sd));
+  float bu=a*(0.12+0.75*b)*hA.w+1e-3; p*=1.0-0.5*min(a,1.0)*smoothstep(0.0,0.35,sd/bu)*(1.0-smoothstep(0.6,1.05,sd/bu)); c*=p*hC.w*1.5*(1.0+a*(0.1+0.45*b)); float pk=max(c.r,max(c.g,c.b)); c=mix(1.0-exp(-c),c*(1.0-exp(-pk))/max(pk,1e-4),0.7);
+  gl_FragColor=vec4(c*p_fold,max(c.r,max(c.g,c.b))); pc_flat=vec4(c,0.0); pc_aux=vec4(0.0); }`
+const haloMaterial = (fold: { value: number }) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneFactor,
+    uniforms: {
+      tex: { value: null },
+      hA: { value: new THREE.Vector4() },
+      hB: { value: new THREE.Vector4() },
+      hC: { value: new THREE.Vector4() },
+      hD: { value: new THREE.Vector4() },
+      hE: { value: new THREE.Vector3() },
+      p_fold: fold,
+    },
+    vertexShader:
+      'varying vec3 vLp; void main(){ vLp=position; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.0); }',
+    fragmentShader: HALO,
+  })
+function setHalo(r: THREE.ShaderMaterial, h: HaloDef, tex: THREE.Texture | null) {
+  const u = r.uniforms,
+    w = h.wave
+  u.tex.value = tex
+  u.hA.value.set(h.hw, h.hh, h.r, h.size)
+  u.hB.value.set(w.x, w.y, w.hw, w.hh)
+  u.hC.value.set(w.front, w.width, w.amp, tex ? h.power : 0)
+  u.hD.value.set(...h.color, h.mix)
+  u.hE.value.set(h.hue, h.reach, h.b)
+}
+/** The model itself: grey, every triangle outlined, and the picture on the display traced. */
+const WIRE = /* glsl */ `${WORLDF} in vec3 vB; uniform sampler2D tex; uniform vec4 rect; uniform vec2 ctr; uniform float p_fold; ${MRT3} ${SDR}
+void main(){ vec3 N=normalize(vWn),V=normalize(cameraPosition-vWp),e=vB/max(fwidth(vB),vec3(1e-6)); float g=0.26*(0.45+0.55*abs(dot(N,V))),l=mix(0.42,1.0,smoothstep(0.2,1.3,min(e.x,min(e.y,e.z))));
+  vec2 q=vLp.xy-ctr; if(rect.w<0.5||vLn.z<0.5) g*=l; else if(sdR(q,rect.xy,rect.z)<0.0){ vec2 uv=q/(2.0*rect.xy)+0.5,s=vec2(0.0016,0.0016*rect.x/rect.y),c=(0.5-abs(fract(q/0.45)-0.5))*0.45/max(fwidth(q),vec2(1e-6));
+    float gx=dot(textureLod(tex,uv+vec2(s.x,0),1.0).rgb-textureLod(tex,uv-vec2(s.x,0),1.0).rgb,vec3(1)),gy=dot(textureLod(tex,uv+vec2(0,s.y),1.0).rgb-textureLod(tex,uv-vec2(0,s.y),1.0).rgb,vec3(1));
+    g*=mix(0.72,1.0,smoothstep(0.2,1.3,min(c.x,c.y)))*(1.0-0.8*smoothstep(0.12,0.6,length(vec2(gx,gy)))); }
+  gl_FragColor=vec4(vec3(g)*p_fold,1.0); pc_flat=vec4(vec3(g),1.0); pc_aux=vec4(vVz,speed(),0.0); }`
 interface Panel {
   id: string
   slot: number
@@ -360,7 +415,7 @@ export class Raster {
   }
   private fin = fsq(
     `varying vec2 vUv; uniform sampler2D t,b,b2,f,bg,aux,beh; uniform int tone; uniform float hasBloom,bloomMix,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak,hasBeh,fadeSoft,fadeOn; uniform vec2 tt; uniform vec4 fade,fadeCol; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } if(fadeOn>0.5){ vec2 fq=(vUv-fade.xy)/max(fade.zw,vec2(0.01)); float ff=smoothstep(1.0,1.0+fadeSoft,length(fq)); vec3 fc=fadeCol.w>0.5?fadeCol.rgb:texture2D(bg,vUv).rgb; c*=1.0-ff; fl=mix(fl,fc,ff); } if(hasBloom>0.5){ vec3 g=texture2D(b,vUv).rgb; c+=g*bloomMix+g*vec3(1.0,0.22,0.04)*halo*0.95; if(streak>0.0){ vec3 sk=vec3(0.0); for(int i=-12;i<=12;i++){ float x=float(i)/12.0; sk+=texture2D(b2,clamp(vUv+vec2(x*0.36,0.0),vec2(0.001),vec2(0.999))).rgb*exp(-abs(x)*3.2); } sk/=6.5; c+=vec3(dot(sk,vec3(0.28,0.52,0.20)))*vec3(0.32,0.68,1.0)*streak*0.36+sk*vec3(0.55,0.82,1.0)*streak*0.16; } } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,vUv).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0) o+=(h1(gl_FragCoord.xy+seed)+h1(gl_FragCoord.xy+seed+17.3)-1.0)*grain*0.09; o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
+  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } if(fadeOn>0.5){ vec2 fq=(vUv-fade.xy)/max(fade.zw,vec2(0.01)); float ff=smoothstep(1.0,1.0+fadeSoft,length(fq)); vec3 fc=fadeCol.w>0.5?fadeCol.rgb:texture2D(bg,vUv).rgb; c*=1.0-ff; fl=mix(fl,fc,ff); } if(hasBloom>0.5){ vec3 g=texture2D(b,vUv).rgb; c+=g*bloomMix+g*vec3(1.0,0.22,0.04)*halo*0.95; if(streak>0.0){ vec3 sk=vec3(0.0); for(int i=-12;i<=12;i++){ float x=float(i)/12.0; sk+=texture2D(b2,clamp(vUv+vec2(x*0.36,0.0),vec2(0.001),vec2(0.999))).rgb*exp(-abs(x)*3.2); } sk/=6.5; c+=vec3(dot(sk,vec3(0.28,0.52,0.20)))*vec3(0.32,0.68,1.0)*streak*0.36+sk*vec3(0.55,0.82,1.0)*streak*0.16; } } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,vUv).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0){ vec2 gp=floor(gl_FragCoord.xy/max(float(textureSize(t,0).y)/1080.0,1.0)); o+=(h1(gp+seed)+h1(gp+seed+17.3)-1.0)*grain*0.09; } o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
     this.fU
   )
   private behTex: THREE.CanvasTexture | null = null
@@ -393,7 +448,8 @@ export class Raster {
     const hasFloatBuf = !!(
       raw.getExtension('EXT_color_buffer_float') || raw.getExtension('EXT_color_buffer_half_float')
     )
-    const hasHalfLin = !!raw.getExtension('OES_texture_half_float_linear')
+    // filtering half floats is part of WebGL2 itself, and the old WebGL1 extension for it is never reported here
+    const hasHalfLin = true
     const maxSamples = raw.getParameter(raw.MAX_SAMPLES) || 0
     const probe = (type: THREE.TextureDataType, samples: number, filter: THREE.MagnificationTextureFilter) => {
       const test = new THREE.WebGLRenderTarget(4, 4, {
@@ -582,7 +638,7 @@ export class Raster {
   private keyOf = new WeakMap<Material, string>()
   private material(m: Material, catcher: boolean, bg: Backdrop, panel?: Panel, hero = true): THREE.Material {
     let k = this.keyOf.get(m)
-    if (!k) this.keyOf.set(m, (k = JSON.stringify(m)))
+    if (!k) this.keyOf.set(m, (k = JSON.stringify(m, (q, v) => (q === 'halo' ? undefined : v))))
     if (catcher) k = 'C' + bg.shadow + (bg.shadowTint ?? '')
     else if (!hero) k += '|S'
     if (panel) k += '|' + panel.id
@@ -622,6 +678,8 @@ export class Raster {
             'gl_FragColor.a*=1.0-smoothstep(0.35,0.75,vFar); vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5; pc_flat=gl_FragColor; gl_FragColor.rgb=vec3(0.0); pc_aux=vec4(vVz,vel,0.0); }'
           )
       }
+    } else if (m.kind === 'halo') {
+      r = haloMaterial(this.foldU)
     } else if (m.kind === 'glass') {
       const a = m.absorb ?? [0, 0, 0],
         ior = m.ior ?? 1.5,
@@ -1306,6 +1364,8 @@ export class Raster {
         generateMipmaps: false,
       }
       this.rt = new THREE.WebGLRenderTarget(W, H, { ...o, samples: this.rtSamples, count: 3 })
+      // depth and speed must not be blended across an outline
+      this.rt.textures[2].minFilter = this.rt.textures[2].magFilter = THREE.NearestFilter
       this.sum = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false, count: 2 })
       this.post = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false, count: 2 })
       const bloomOpts = {
@@ -1622,6 +1682,9 @@ export class Raster {
           this.material(q, cat, f.bg, pn && q.kind !== 'thinGlass' && q.kind !== 'glass' ? pn : undefined, !!ins.id)
         )
       if (pn) for (const q of ms) this.setPanel((q as any).userData.u, pn)
+      ins.materials.forEach((q, j) => {
+        if (q.halo) setHalo(ms[j] as THREE.ShaderMaterial, q.halo, this.scr[q.halo.slot] ?? null)
+      })
       if (cat) ms[0].opacity = Math.min(1, f.bg.shadow)
       let hasGlass = false
       for (const q of ms) {
@@ -1641,9 +1704,15 @@ export class Raster {
         p.userData.u.expo.value = ex
         p.envMapIntensity = ex
       }
-      if (hasGlass) this.glassMeshes.push(m)
       m.material = ms
-      m.castShadow = !cat && !ins.materials.some(q => q.screen?.cutout)
+      if (f.cam.wire && !cat && !ins.materials[0].halo) {
+        m.geometry = this.wireGeometry(m.geometry)
+        m.material = ins.materials.map(q => this.wire(q))
+        hasGlass = false
+      }
+      m.renderOrder = ins.materials[0].halo ? 5 : 0
+      m.castShadow = !cat && !ins.materials.some(q => q.screen?.cutout || q.halo)
+      if (hasGlass) this.glassMeshes.push(m)
       m.receiveShadow = true
       m.matrix.fromArray(ins.matrix)
       m.matrixWorldNeedsUpdate = true
@@ -1670,6 +1739,47 @@ export class Raster {
       })
     for (let i = f.scene.instances.length; i < this.pool.length; i++) this.pool[i].visible = false
     this.contacts(f)
+  }
+  private wireGeo = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+  private wireGeometry(g: THREE.BufferGeometry) {
+    let w = this.wireGeo.get(g)
+    if (!w) {
+      this.wireGeo.set(g, (w = g.toNonIndexed()))
+      g.addEventListener('dispose', () => w!.dispose())
+    }
+    return w
+  }
+  private wires = new Map<number, THREE.ShaderMaterial>()
+  private wire(m: Material) {
+    const s = m.screen,
+      k = s ? s.slot : -1
+    let r = this.wires.get(k)
+    if (!r)
+      this.wires.set(
+        k,
+        (r = new THREE.ShaderMaterial({
+          uniforms: {
+            p_endVP: this.endVPU,
+            p_endM: this.endMU,
+            p_hasVel: this.hasVelU,
+            p_fold: this.foldU,
+            tex: { value: null },
+            rect: { value: new THREE.Vector4(0, 0, 0, 0) },
+            ctr: { value: new THREE.Vector2() },
+          },
+          vertexShader: WORLDV.replace(
+            'void main(){',
+            'out vec3 vB; void main(){ int c=gl_VertexID%3; vB=vec3(c==0,c==1,c==2);'
+          ),
+          fragmentShader: WIRE,
+        }))
+      )
+    if (s) {
+      r.uniforms.tex.value = this.scr[s.slot] ?? null
+      r.uniforms.rect.value.set(s.w / 2, s.h / 2, s.r, 1)
+      r.uniforms.ctr.value.set(s.cx, s.cy)
+    }
+    return r
   }
   private zOf = new WeakMap<MeshData, number>()
   /** Lit screens whose device has other moving parts. */

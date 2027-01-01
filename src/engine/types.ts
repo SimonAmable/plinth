@@ -12,9 +12,34 @@ export interface ScreenRect {
   /** honour the texture's alpha */ cutout?: boolean
   hole?: { x: number; y: number; hw: number; hh: number; r?: number }
 }
+/** Light standing in the air round a display: a plane through the glass that gives off colour by its distance from the screen's edge. Lengths are centimetres, angles radians. */
+export interface HaloDef {
+  slot: number
+  /** half width, half height and corner of the screen */ hw: number
+  hh: number
+  r: number
+  size: number
+  power: number
+  hue: number
+  color: V3
+  mix: number
+  reach: number
+  /** brightness of the display */ b: number
+  wave: Ripple
+}
+/** A press travelling outwards from a box on the display, y up from its centre. */
+export interface Ripple {
+  x: number
+  y: number
+  hw: number
+  hh: number
+  front: number
+  width: number
+  amp: number
+}
 /** Linear-space material. Lengths are centimetres. */
 export interface Material {
-  kind?: 'pbr' | 'screen' | 'thinGlass' | 'glass'
+  kind?: 'pbr' | 'screen' | 'thinGlass' | 'glass' | 'halo'
   color: V3
   color2?: V3
   metal?: number
@@ -50,6 +75,8 @@ export interface Material {
   tex?: number
   texScale?: number
   screen?: ScreenRect
+  halo?: HaloDef
+  /** keeps two otherwise equal materials apart when their values change every frame */ tag?: string
 }
 export const CAM = 1,
   REFL = 2,
@@ -105,6 +132,7 @@ export interface CameraState {
   bladeRot: number
   anamorph: number
   catEye: number
+  /** draw the model instead of the surfaces; halos stay lit */ wire?: boolean
 }
 export interface RenderScene {
   instances: Instance[]
@@ -140,6 +168,7 @@ export interface Grade {
   lift: number
   /** light from bright displays spreading in the lens */ glare?: number
   /** horizontal anamorphic flare */ streak?: number
+  /** above a half: show the wireframe */ wire?: number
 }
 export const defaultGrade: Grade = {
   tone: 'neutral',

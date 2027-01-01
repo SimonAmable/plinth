@@ -104,7 +104,7 @@ function streak(a: Frame, b: Frame, w: number, h: number) {
   const other = new Map(b.scene.instances.filter(i => i.id).map(i => [i.id! + i.mesh.pos.length, i]))
   for (const i of a.scene.instances) {
     const j = i.id ? other.get(i.id + i.mesh.pos.length) : undefined
-    if (!j) continue
+    if (!j || i.materials[0].halo) continue
     const P = i.mesh.pos,
       n = P.length / 3,
       st = Math.max(1, (n / 24) | 0)

@@ -31,6 +31,7 @@ import {
 } from '../core/store'
 import { defaultParams, deviceById, DEVICES, screensOf } from '../engine/devices/library'
 import { addFile, library } from '../core/media'
+import { NOTICE } from '../core/demo'
 import { INTROS } from '../core/overlays'
 import { FONTS } from '../fonts'
 import { restY } from '../core/compose'
@@ -539,6 +540,7 @@ function Look() {
             {G('vignette', 'Vignette', 0, 1)}
             {G('grain', 'Grain', 0, 1)}
             {G('aberration', 'Fringing', 0, 1)}
+            {G('wire', 'Wireframe', 0, 1, 1)}
             <Prop path="bg/fade" label="Fade edges" min={0} max={1} step={0.01} />
           </Pad>,
         ],
@@ -1025,6 +1027,9 @@ function Screen({
   const it = v.screens[id] ?? newScreen(),
     S = (f: (q: typeof it) => void, l?: string) => up(z => f((z.screens[id] ??= newScreen())), l),
     P = `dev:${v.id}/screens/${id}`
+  /** On now or at some point in the film, so its settings are worth showing. */
+  const moving = useApp(q => ['halo', 'haloMix', 'touch'].filter(k => q.doc.tracks[`${P}/${k}`]).join()),
+    used = (k: 'halo' | 'haloMix' | 'touch') => !!it[k] || moving.split(',').includes(k)
   /** The clip under the playhead. Only that one shows its settings; clicking another goes to where it plays. */
   const now = useApp(q => {
     const c = q.doc.devices.find(z => z.id === v.id)?.screens[id]?.clips ?? []
@@ -1248,6 +1253,50 @@ function Screen({
           </Button>
         )}
       </div>
+      {!it.clips.length && (
+        <Row label="When empty">
+          <Pick
+            label="What an empty phone shows"
+            value={it.demo ?? 'lock'}
+            set={x =>
+              S(q => {
+                q.demo = x as any
+                if (x === 'notice') Object.assign(q, NOTICE)
+              })
+            }
+            items={[
+              ['lock', 'Lock screen'],
+              ['notice', 'Notification'],
+            ]}
+          />
+        </Row>
+      )}
+      {!it.clips.length && it.demo === 'notice' && (
+        <>
+          <Row label="Title">
+            <Input
+              aria-label="Notification title"
+              value={it.title ?? 'Notification'}
+              onChange={e =>
+                S(q => {
+                  q.title = e.target.value
+                }, 'nt')
+              }
+            />
+          </Row>
+          <Row label="Message">
+            <Input
+              aria-label="Notification message"
+              value={it.note ?? 'Your film is ready'}
+              onChange={e =>
+                S(q => {
+                  q.note = e.target.value
+                }, 'nn')
+              }
+            />
+          </Row>
+        </>
+      )}
       <Row label="Fit">
         <Pick
           label="Fit"
@@ -1361,6 +1410,26 @@ function Screen({
           }
         />
       </Row>
+      <Prop path={P + '/halo'} label="Halo" min={0} max={2} step={0.01} />
+      {used('halo') && (
+        <>
+          <Prop path={P + '/haloSize'} label="Reach" min={0.2} max={4} step={0.01} unit="cm" />
+          <Prop path={P + '/haloHue'} label="Hue shift" min={-90} max={90} unit="°" />
+          <Prop path={P + '/haloMix'} label="Own colour" min={0} max={1} step={0.01} />
+          {used('haloMix') && <PropColor path={P + '/haloColor'} label="Colour" />}
+        </>
+      )}
+      <Prop path={P + '/touch'} label="Press" min={0} max={1.5} step={0.01} />
+      {used('touch') && (
+        <>
+          <Prop path={P + '/wave'} label="Wave" min={0} max={1} step={0.005} />
+          <Prop path={P + '/touchLight'} label="Wave light" min={0} max={1.5} step={0.01} />
+          <Prop path={P + '/touchX'} label="Across" k={100} min={0} max={100} step={0.5} unit="%" />
+          <Prop path={P + '/touchY'} label="Down" k={100} min={0} max={100} step={0.5} unit="%" />
+          <Prop path={P + '/touchW'} label="Box width" k={100} min={0} max={100} step={0.5} unit="%" />
+          <Prop path={P + '/touchH'} label="Box height" k={100} min={0} max={100} step={0.5} unit="%" />
+        </>
+      )}
       {it.layers.map((l, i) => (
         <div key={l.id} className="space-y-1.5 pt-2">
           <Thumb

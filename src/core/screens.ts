@@ -3,8 +3,9 @@ import { ease } from './ease'
 import { library, readyPictures, type Drawable } from './media'
 import { DECAL_SLOT, deviceById, keyboardDecal, screensOf } from '../engine/devices/library'
 import { KEYS } from '../engine/devices/computers'
-import { desktop, drawDemo } from './demo'
-import { models } from './compose'
+import { desktop, drawDemo, drawNotice } from './demo'
+import { models, rippleOf } from './compose'
+import { ripple } from './ripple'
 /** Turns clips, chrome and fills into the pixels on each display, and only re-uploads what changed. */
 export interface ScreenTarget {
   setScreen(slot: number, src: OffscreenCanvas | null): void
@@ -19,6 +20,7 @@ export class Screens {
   slots = new Map<string, number>()
   private canv: OffscreenCanvas[] = []
   private sig: string[] = []
+  private wet: string[] = []
   private targetSig = new WeakMap<ScreenTarget, string[]>()
   private decal?: OffscreenCanvas
   /** Longest side of a screen texture. */ max = 2048
@@ -114,7 +116,20 @@ export class Screens {
             h,
             s.land,
             s.key,
-            it ? [it.fit, it.fill, it.chrome, it.url, it.dark, it.status, it.scroll.toFixed(4)].join() : s.dev.def,
+            it
+              ? [
+                  it.fit,
+                  it.fill,
+                  it.chrome,
+                  it.url,
+                  it.dark,
+                  it.status,
+                  it.scroll.toFixed(4),
+                  it.demo,
+                  it.title,
+                  it.note,
+                ].join()
+              : s.dev.def,
             ...act.map((a, i) => a.c.id + a.p.toFixed(4) + a.s.toFixed(4) + a.c.transition + frameId(f[i])),
           ].join('|') + (s.layer ? frameId(f[0]) : '')
         const needDraw = this.sig[slot] !== sig
@@ -140,14 +155,22 @@ export class Screens {
             drawScreen(g, W, H, it, act, f, t, s.dev)
           }
         }
-        const c = this.canv[slot]
+        const c = this.canv[slot],
+          wet = !s.layer && it && (it.touch ?? 0) > 0.002,
+          R = wet ? rippleOf(it, rectOf(s.dev, s.id).w, rectOf(s.dev, s.id).h) : null,
+          sigR = R ? sig + '~' + Object.values(R).map(v => v.toFixed(4)) + (it!.touchLight ?? 1).toFixed(3) : sig
+        if (sigR !== this.wet[slot]) {
+          this.wet[slot] = sigR
+          ch = true
+        }
         if (c)
           for (const q of dest) {
             let ts = this.targetSig.get(q)
             if (!ts) this.targetSig.set(q, (ts = []))
-            if (ts[slot] !== sig) {
-              ts[slot] = sig
-              q.setScreen(slot, c)
+            if (ts[slot] !== sigR) {
+              ts[slot] = sigR
+              const r = R && rectOf(s.dev, s.id)
+              q.setScreen(slot, R && r ? ripple(c, R, r.w / 2, r.h / 2, it!.touchLight ?? 1) : c)
             }
           }
       }
@@ -159,8 +182,18 @@ export class Screens {
   }
   dirty() {
     this.sig = []
+    this.wet = []
     this.targetSig = new WeakMap()
   }
+}
+/** Size of a display in centimetres. */
+const rectOf = (v: DeviceItem, id: string): { w: number; h: number } => {
+  if (v.model) return models.get(v.model)?.screen ?? { w: 10, h: 10 }
+  const def = deviceById(v.def)
+  return (
+    screensOf(def, { ...Object.fromEntries(def.params.map(p => [p.id, p.def])), ...v.params }).find(s => s.id === id)
+      ?.rect ?? { w: 7, h: 15 }
+  )
 }
 const ids = new WeakMap<object, number>()
 let nid = 1
@@ -216,7 +249,10 @@ function drawScreen(
   dev: DeviceItem
 ) {
   if (!it || (!act.length && it.chrome === 'none')) {
-    drawDemo(g, W, H, dev.def, it?.scroll ?? 0)
+    if (it?.demo === 'notice' && H > W) {
+      drawNotice(g, W, H, it.title ?? 'Notification', it.note ?? 'Your film is ready')
+      statusBar(g, W, H, false)
+    } else drawDemo(g, W, H, dev.def, it?.scroll ?? 0)
     return
   }
   g.fillStyle = it.fill

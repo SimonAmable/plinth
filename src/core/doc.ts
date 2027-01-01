@@ -37,6 +37,21 @@ export interface ScreenItem {
   scroll: number
   /** how much of the display's own pixel structure a close lens sees, 0 to 1 */ pixels?: number
   layers: { id: string; media: string; x: number; y: number; w: number; z: number }[]
+  /** light standing in the air round the display, 0 off */ halo?: number
+  /** reach in cm */ haloSize?: number
+  /** turns the colour next to the edge, in degrees: up takes pink to violet and blue to teal, most on the left */ haloHue?: number
+  haloColor?: string
+  /** how much of `haloColor` replaces the picture's own colours */ haloMix?: number
+  /** strength of a press on the display, 0 off */ touch?: number
+  /** how far its wave has run, as a share of the display's height */ wave?: number
+  /** middle and size of the pressed box, 0 to 1 from the top left */ touchX?: number
+  touchY?: number
+  touchW?: number
+  touchH?: number
+  touchLight?: number
+  /** what an empty phone shows */ demo?: 'lock' | 'notice'
+  title?: string
+  note?: string
 }
 export interface DeviceItem {
   id: string
@@ -435,9 +450,25 @@ export function resolvePath(d: any, path: string): [any, string] | null {
   }
   return [o, rest[rest.length - 1]]
 }
+/** What optional values stand for while a document leaves them out. */
+const UNSET: Record<string, number | string> = {
+  halo: 0,
+  haloSize: 1.2,
+  haloHue: 24,
+  haloColor: '#b06bff',
+  haloMix: 0,
+  touch: 0,
+  wave: 0,
+  touchX: 0.5,
+  touchY: 0.5,
+  touchW: 0,
+  touchH: 0,
+  touchLight: 1,
+  wire: 0,
+}
 export const getProp = (d: Doc, path: string): number | string => {
   const r = resolvePath(d, path)
-  return r ? r[0][r[1]] : 0
+  return r ? (r[0][r[1]] ?? UNSET[r[1]]) : 0
 }
 const hx = (s: string) => {
   const n = parseInt(s.slice(1), 16)
@@ -585,6 +616,13 @@ export const PROP_NAMES: Record<string, string> = {
   scroll: 'Scroll',
   brightness: 'Brightness',
   glow: 'Spill',
+  halo: 'Halo',
+  haloSize: 'Halo reach',
+  haloHue: 'Halo hue',
+  haloMix: 'Halo tint',
+  touch: 'Press',
+  wave: 'Wave',
+  wire: 'Wireframe',
   opacity: 'Opacity',
   rot: 'Rotation',
   power: 'Power',

@@ -13,7 +13,7 @@ import { app } from '../core/store'
 import { stage } from '../core/stage'
 import { ensureFont } from '../fonts'
 /** Long Studio renders keep every finished frame on disk. A frame is named after everything that shapes it, so edits only cost the frames they touch. */
-export const LOOK_VERSION = 4
+export const LOOK_VERSION = 5
 function hash(s: string) {
   let a = 0xdeadbeef,
     b = 0x41c6ce57

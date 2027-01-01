@@ -104,6 +104,9 @@ export interface Shot {
       brightness?: Pair<number>
       scroll?: Pair<number>
       lift?: Pair<number>
+      halo?: Pair<number>
+      /** Strength of a press on the display. */ press?: Pair<number>
+      /** How far its wave has run, 0 to 1 of the display's height. */ wave?: Pair<number>
       ease?: Ease
     }
   >
@@ -156,6 +159,12 @@ export interface Actor {
         glow?: number
         pixels?: number
         status?: boolean
+        /** Light standing in the air round the display, 0 off, 1 strong. */ halo?: number
+        /** Reach in cm. */ haloSize?: number
+        /** Degrees of hue turn at the edge: pink goes violet, blue goes teal. */ haloHue?: number
+        haloColor?: string
+        haloMix?: number
+        /** The pressed spot or box, 0 to 1 from the top left: [x, y] or [x, y, width, height]. Animate it with `press` and `wave` under `move`. */ press?: number[]
       })
 }
 export interface Film {
@@ -375,7 +384,14 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
     rest.set(n, a.lay ? 0 : restY(v))
     v.y = rest.get(n)! + (a.at?.[1] ?? 0)
     const s = typeof a.screen === 'string' ? { src: a.screen } : (a.screen ?? {})
-    known(s, 'src from speed props chrome url dark fit brightness gloss glow pixels status', at + '.screen')
+    known(
+      s,
+      'src from speed props chrome url dark fit brightness gloss glow pixels status halo haloSize haloHue haloColor haloMix press',
+      at + '.screen'
+    )
+    const box = s.press
+    if (box && (!Array.isArray(box) || (box.length !== 2 && box.length !== 4) || box.some(q => !(q >= 0 && q <= 1))))
+      err(at + '.screen.press', 'Use [x, y] or [x, y, width, height], each 0 to 1 from the top left of the display.')
     const clips: Clip[] = [],
       m = media(s.src, at + '.screen')
     if (m) clips.push(clip(m, 0, s, total))
@@ -390,6 +406,11 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
       glow: s.glow ?? 0.8,
       pixels: s.pixels ?? 0.85,
       status: !!s.status,
+      ...(s.halo !== undefined ? { halo: s.halo } : {}),
+      ...(s.haloSize !== undefined ? { haloSize: s.haloSize } : {}),
+      ...(s.haloHue !== undefined ? { haloHue: s.haloHue } : {}),
+      ...(s.haloColor ? { haloColor: s.haloColor, haloMix: s.haloMix ?? 1 } : {}),
+      ...(Array.isArray(box) ? { touchX: box[0], touchY: box[1], touchW: box[2] ?? 0, touchH: box[3] ?? 0 } : {}),
     })
     d.devices.push(v)
     dev.set(n, v)
@@ -574,7 +595,7 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
       const m = s.move![n],
         p = `${at}.move.${n}`
       if (!isCast(n, p)) continue
-      known(m, 'at turn tilt roll open scale brightness scroll lift ease', p)
+      known(m, 'at turn tilt roll open scale brightness scroll lift halo press wave ease', p)
       const t = `${dev.has(n) ? 'dev' : 'ov'}:${n}/`,
         e = ez(m.ease, p + '.ease') ?? 'settle',
         go = (path: string, v: number | number[]) => {
@@ -609,6 +630,9 @@ export function compileFilm(f: Film, resolve: (src: string) => string | undefine
       if (m.lift !== undefined) go('explode', m.lift)
       if (m.brightness !== undefined) go('screens/main/brightness', m.brightness)
       if (m.scroll !== undefined) go('screens/main/scroll', m.scroll)
+      if (m.halo !== undefined) go('screens/main/halo', m.halo)
+      if (m.press !== undefined) go('screens/main/touch', m.press)
+      if (m.wave !== undefined) go('screens/main/wave', m.wave)
     }
     for (const n in s.play ?? {}) {
       const q = s.play![n],

@@ -47,6 +47,13 @@ those tools. Code lives in `src/`, nothing is generated.
 - **Upload canvases as plain RGBA, then copy into sRGB on the graphics card** (`upload` in `rt/raster.ts`). Straight into an sRGB
   texture takes the slow path, about 50 ms per display and frame.
 - **A backdrop is never blurred by the lens**, in either renderer. It has its own blur setting.
+- **The halo is a thing in the scene, not a bloom pass** (`<device>/<screen>~halo` in `compose.ts`): a quad in the display's plane, so
+  objects in front hide it and the lens blurs it. Its colour is the picture's own. `HALO` in `rt/raster.ts` and `haloLight` in the kernel are the
+  same formula; change both.
+- **A press is drawn into the picture before upload** (`core/ripple.ts`), so both renderers, reflections and cast light agree. The halo reads
+  the same numbers and swells with it.
+- **Float filtering in Realtime is always on.** `OES_texture_half_float_linear` does not exist in WebGL2; asking for it gave an
+  8-bit, blocky glow.
 
 ## Working on it
 
@@ -56,6 +63,7 @@ node tools/dev/shot.mjs doc~hero~5:1400x788:64 rt~hero~5:1400x788:32   # one fra
 node tools/dev/audit.mjs watch-46                               # a device from eight sides → out/audit/
 node tools/dev/thumbs.mjs t                                     # library thumbnails: t templates, d devices, s sets, l lights
 Q='?template=hero' node tools/dev/app.mjs out/x.png tools/dev/steps/ui.mjs     # drives the real interface
+node tools/dev/strip.mjs halo 0,1.6,4.2 800x450 12 rt             # several moments of one template on one sheet, rt or pt → out/
 python tools/dev/flicker.py clip.mp4                             # temporal noise in an export, writes clip-flicker.png
 node tools/dev/uishot.mjs out/check tools/dev/steps/check.mjs     # clicks through 26 things in the interface, no GPU, 45 s. PART=1 and PART=2 with a different PORT run side by side
 node tools/dev/tour.mjs                                         # real screenshots of the interface → out/tour

@@ -153,7 +153,7 @@ struct O { @location(0) hdr: vec4f, @location(1) flat: vec4f };
   let open = 1.0 - c.w; let shMul = mix(U.shadowTint, vec3f(1.0), sr);
   var o: O;
   if (U.transparent > 0.5) { // premultiplied: catcher contributes only darkness
-    o.flat = vec4f(s.rgb, 1.0); let hdr = Ld; let a = clamp(1.0 - open - cc * sr, 0.0, 1.0); let la = max(a, clamp(lum(tone(Ld, U.tone)), 0.0, 1.0) * step(0.001, cc)); o.hdr = vec4f(hdr, la); return o; }
+    o.flat = vec4f(s.rgb, 1.0); let hdr = Ld; let a = clamp(1.0 - open - cc * sr, 0.0, 1.0); let la = max(max(a, clamp(lum(tone(Ld, U.tone)), 0.0, 1.0) * step(0.001, cc)), clamp(max(s.r, max(s.g, s.b)), 0.0, 1.0)); /* light in the air has no body but still covers */ o.hdr = vec4f(hdr, la); return o; }
   var flat = s.rgb + bg * (open + cc * shMul);
   var hdr = Ld;
   if (U.fadeOn > 0.5) { let q = (uv - U.fade.xy) / max(U.fade.zw, vec2f(0.01)); let f = smoothstep(1.0, 1.0 + U.fadeSoft, length(q)); let fc = select(bg, U.fadeCol.rgb, U.fadeCol.a > 0.5); hdr *= 1.0 - f; flat = mix(flat, fc, f); }

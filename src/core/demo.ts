@@ -361,6 +361,66 @@ function site(g: G, W: number, H: number, scroll: number) {
   g.drawImage(wall(w, h)[0], x, y)
   g.restore()
 }
+/** Where the card of `drawNotice` sits, 0 to 1 from the top left: middle and size. */
+export const NOTICE = { touchX: 0.5, touchY: 0.1155, touchW: 0.915, touchH: 0.088 }
+/** A glowing colour field with one message on it. */
+export function drawNotice(g: G, W: number, H: number, title: string, note: string) {
+  const u = W / 402,
+    a = g.createLinearGradient(W * 0.15, 0, W * 0.05, H)
+  ;[
+    [0, '#ff3a5e'],
+    [0.14, '#ff2f78'],
+    [0.3, '#fb45a8'],
+    [0.52, '#d866ee'],
+    [0.75, '#8f74ff'],
+    [1, '#5f7dff'],
+  ].forEach(([k, c]) => a.addColorStop(k as number, c as string))
+  g.fillStyle = a
+  g.fillRect(0, 0, W, H)
+  for (const [x, y, r, c] of [
+    [1, 0.03, 0.85, '255,112,52'],
+    [0, 0.2, 0.6, '214,72,255'],
+    [0.3, 0.12, 0.42, '255,40,104'],
+  ] as [number, number, number, string][]) {
+    const q = g.createRadialGradient(W * x, H * y, 0, W * x, H * y, W * r)
+    q.addColorStop(0, `rgba(${c},.85)`)
+    q.addColorStop(1, `rgba(${c},0)`)
+    g.fillStyle = q
+    g.fillRect(0, 0, W, H)
+  }
+  const w = NOTICE.touchW * W,
+    h = NOTICE.touchH * H,
+    x = NOTICE.touchX * W - w / 2,
+    y = NOTICE.touchY * H - h / 2
+  g.beginPath()
+  g.roundRect(x, y, w, h, h * 0.36)
+  g.fillStyle = 'rgba(255,255,255,.09)'
+  g.fill()
+  const e = g.createLinearGradient(x, y, x + w * 0.3, y + h)
+  e.addColorStop(0, 'rgba(255,255,255,.55)')
+  e.addColorStop(0.5, 'rgba(255,255,255,.14)')
+  e.addColorStop(1, 'rgba(255,255,255,.4)')
+  g.strokeStyle = e
+  g.lineWidth = 1.1 * u
+  g.stroke()
+  const s = h * 0.56,
+    p = (h - s) / 2
+  g.fillStyle = '#ffdfe9'
+  g.beginPath()
+  g.roundRect(x + p * 1.15, y + p, s, s, s * 0.26)
+  g.fill()
+  g.textAlign = 'left'
+  g.textBaseline = 'alphabetic'
+  g.font = F(16.5 * u, 600)
+  g.fillText(title, x + p * 2.2 + s, y + h * 0.45)
+  g.font = F(16 * u, 400)
+  g.fillText(note, x + p * 2.2 + s, y + h * 0.71)
+  g.font = F(12.5 * u, 400)
+  g.textAlign = 'right'
+  g.fillStyle = 'rgba(255,223,233,.8)'
+  g.fillText('now', x + w - p, y + h * 0.4)
+  g.textAlign = 'left'
+}
 export function drawDemo(g: G, W: number, H: number, def: string, scroll = 0) {
   g.textBaseline = 'alphabetic'
   g.textAlign = 'left'

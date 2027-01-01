@@ -669,6 +669,7 @@ export class PathTracer {
     f.set([0.8, 0.8, 0.8, this.clamp], 36)
     u.set([this.envSize[0], this.envSize[1], this.blasFloats / 16, 0], 40)
     f.set([c.anamorph, c.catEye, 0, 0], 44)
+    f[51] = c.wire ? 1 : 0
     const rows = Math.max(8, Math.floor(tile / w / 8) * 8)
     for (let y = 0; y < h; y += rows) {
       u[22] = 0
@@ -1030,7 +1031,7 @@ export class PathTracer {
   }
 }
 
-const KIND = { pbr: 0, screen: 1, thinGlass: 2, glass: 3 } as const
+const KIND = { pbr: 0, screen: 1, thinGlass: 2, glass: 3, halo: 4 } as const
 const FINISH = {
   none: 0,
   blast: 1,
@@ -1046,7 +1047,19 @@ const FINISH = {
 } as const
 const MAT_FLOATS = 36
 function packMat(m: Material, f: Float32Array, u: Uint32Array, i: Int32Array, o: number) {
-  const s = m.screen
+  const s = m.screen,
+    H = m.halo
+  if (H) {
+    f.set([...H.color, H.mix, H.hue, H.reach, H.b, 0, 0, 0, 0, 0], o)
+    u[o + 12] = KIND.halo
+    u[o + 13] = 0
+    f.set([1, 0, 0, 0, 0], o + 14)
+    i[o + 19] = H.slot
+    f.set([0, 0, 0, 1.5], o + 20)
+    const w = H.wave
+    f.set([H.hw, H.hh, H.r, H.size, w.x, w.y, w.hw, w.hh, w.front, w.width, w.amp, H.power], o + 24)
+    return
+  }
   f.set(
     [
       ...m.color,
