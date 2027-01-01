@@ -194,11 +194,12 @@ export function Library() {
   return (
     <aside
       className={cn(
-        'lib flex shrink-0 flex-col overflow-hidden border-r bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-14 max-md:z-40 max-md:h-[58dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-r-0 max-md:shadow-2xl',
+        'lib flex shrink-0 flex-col overflow-hidden border-r bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-14 max-md:z-40 max-md:h-[46dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-r-0 max-md:shadow-2xl',
         code ? 'w-[440px]' : 'w-[300px]'
       )}
       aria-label={tab}
     >
+      <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border md:hidden" />
       {code ? (
         <CodeEditor key={code} id={code} />
       ) : (

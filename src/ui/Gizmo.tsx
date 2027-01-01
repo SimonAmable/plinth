@@ -4,9 +4,9 @@ import { project, sizeOf, standing, type Frame } from '../core/compose'
 import type { V3 } from '../engine/types'
 import { nowDoc } from './kit'
 /** Handles on the selected object: three arrows to move it, three rings to turn it. Their size on screen never changes. */
-const RED = '#ff4d5e',
-  GREEN = '#3fd07a',
-  BLUE = '#4a9bff'
+const RED = '#ffffff',
+  GREEN = '#c8ccd4',
+  BLUE = '#8e94a0'
 type Rot = 'rx' | 'ry' | 'rz' | 'rot'
 export function Gizmo({ f, w, h }: { f: Frame; w: number; h: number }) {
   const sel = useApp(s => s.sel),

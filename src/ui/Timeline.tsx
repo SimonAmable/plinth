@@ -815,12 +815,12 @@ export function Transport() {
         </Button>
       </Tip>
       <Clock />
-      <span className="mx-1 h-4 w-px bg-border" />
+      <span className="mx-1 hidden h-4 w-px bg-border md:block" />
       <Tip text="Every change leaves a keyframe at the playhead" keys="A" side="top">
         <Button
           variant="ghost"
           size="sm"
-          className={cn('rec', an && 'on bg-time-soft text-foreground hover:bg-time-soft')}
+          className={cn('rec hidden md:inline-flex', an && 'on bg-time-soft text-foreground hover:bg-time-soft')}
           aria-pressed={an}
           onClick={() => useApp.setState({ animate: !an })}
         >
@@ -829,21 +829,28 @@ export function Transport() {
         </Button>
       </Tip>
       <Tip text="Add a camera block at the playhead" keys="B" side="top">
-        <Button variant="ghost" size="sm" onClick={() => (select('cam'), startBlock('cam'))}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="hidden md:inline-flex"
+          onClick={() => (select('cam'), startBlock('cam'))}
+        >
           <Video />
           Camera
           <Plus className="-ml-1 size-3!" />
         </Button>
       </Tip>
       <Tip text="Start a new shot at the playhead" keys="C" side="top">
-        <Button variant="ghost" size="sm" onClick={addCut}>
+        <Button variant="ghost" size="sm" className="hidden md:inline-flex" onClick={addCut}>
           <Scissors className="size-3.5" />
           Cut
         </Button>
       </Tip>
       {keys.length > 0 && <EasePick keys={keys} />}
       <span className="flex-1" />
-      <Status />
+      <div className="hidden md:flex">
+        <Status />
+      </div>
       {dock && <Zoom />}
       <Tip text={dock ? 'Hide the timeline' : 'Show the timeline'} keys="T" side="top">
         <Button

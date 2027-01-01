@@ -78,7 +78,7 @@ export const useApp = create<State>(() => ({
   photo: false,
   block: '',
   also: [],
-  gizmo: true,
+  gizmo: !narrow,
   past: [],
   future: [],
   saved: 'saved',

@@ -139,7 +139,7 @@ function Top() {
         className="saved well hidden h-7 items-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap text-muted-foreground md:flex"
         role="status"
       >
-        {saved === 'saved' && <Check className="size-3.5 text-go" />}
+        {saved === 'saved' && <Check className="size-3.5 text-foreground" />}
         {saved === 'unsaved' ? 'Not saved' : saved === 'saving' ? 'Saving' : 'Saved'}
       </span>
       <DropdownMenu>
@@ -214,7 +214,7 @@ function Top() {
             className={cn(
               'flex h-full items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:px-3.5 md:text-[13px]',
               photo === v &&
-                'bg-go text-white shadow-[inset_0_1px_0_rgb(255_255_255/.25),0_1px_3px_rgb(0_0_0/.4)] hover:text-white'
+                'bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/.2),0_1px_3px_rgb(0_0_0/.35)] hover:text-primary-foreground'
             )}
             onClick={() => useApp.setState({ photo: v, playing: false })}
           >

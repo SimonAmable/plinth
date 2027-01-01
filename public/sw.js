@@ -1,5 +1,5 @@
 // Offline: hashed assets are cached for good, everything else is fetched fresh and kept as a fallback.
-const C = 'plinth-3'
+const C = 'plinth-4'
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('plinth-') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', e => {

@@ -79,11 +79,12 @@ export function Inspector() {
   return (
     <aside
       className={cn(
-        'insp flex w-[300px] shrink-0 flex-col border-r bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-14 max-md:z-40 max-md:h-[58dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-r-0 max-md:shadow-2xl',
+        'insp flex w-[300px] shrink-0 flex-col border-r bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-14 max-md:z-40 max-md:h-[46dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-r-0 max-md:shadow-2xl',
         animate && 'animating'
       )}
       aria-label="Properties"
     >
+      <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border md:hidden" />
       <Subject />
       {k === 'dev' ? (
         <Device key={id} id={id} />

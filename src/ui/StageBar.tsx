@@ -44,16 +44,16 @@ export function StageBar() {
     r = w / h,
     k = 15 / Math.max(w, h)
   const pill =
-    'flex h-full items-center gap-2 rounded-full px-3 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground'
+    'flex h-full shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground sm:gap-2 sm:px-3 sm:text-[13px]'
   return (
     <div
-      className="hud absolute bottom-2 left-1/2 z-[2] flex h-11 -translate-x-1/2 cursor-default items-center gap-1 rounded-full border bg-background p-1 shadow-[inset_0_1px_0_var(--lit),0_6px_20px_rgb(0_0_0/.35)]"
+      className="hud absolute bottom-2 left-1/2 z-[2] flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 cursor-default items-center gap-1 overflow-x-auto rounded-full border bg-background p-1 shadow-[inset_0_1px_0_var(--lit),0_6px_20px_rgb(0_0_0/.35)] [scrollbar-width:none] sm:h-11"
       onPointerDown={e => e.stopPropagation()}
       onDoubleClick={e => e.stopPropagation()}
     >
       <Seg
         label="Drag does"
-        className="h-full! w-[172px]!"
+        className="h-full! w-[136px]! shrink-0 sm:w-[172px]!"
         value={tool}
         set={v => useApp.setState({ tool: v })}
         items={[
@@ -136,7 +136,7 @@ export function StageBar() {
         </PopoverContent>
       </Popover>
       <button
-        className="raise grid size-9 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="raise grid size-8 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9"
         aria-label="Shuffle the colours"
         title="Try other colours"
         onClick={() => {

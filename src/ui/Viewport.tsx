@@ -83,6 +83,7 @@ export function Viewport() {
     alpha = useApp(s => s.doc.bg.kind === 'none' && s.doc.set.kind === 'none'),
     guides = useApp(s => s.guides),
     showing = useApp(s => s.present),
+    lib = useApp(s => s.lib),
     [r, setR] = useState({ x: 0, y: 0, w: 640, h: 360 }),
     [ready, setReady] = useState(false),
     [over, setOver] = useState(false),
@@ -99,8 +100,9 @@ export function Viewport() {
       fit = () => {
         const b = el.getBoundingClientRect(),
           tight = b.width < 520,
+          sheet = !showing && window.innerWidth < 768 && !!lib,
           m = showing ? 0 : tight ? 8 : 18,
-          low = showing ? 0 : tight ? 50 : 60,
+          low = showing ? 0 : sheet ? window.innerHeight * 0.44 : tight ? 54 : 60,
           top = showing ? 0 : 4,
           aw = Math.max(64, b.width - m * 2),
           ah = Math.max(64, b.height - top - low),
@@ -115,7 +117,7 @@ export function Viewport() {
     const o = new ResizeObserver(fit)
     o.observe(el)
     return () => o.disconnect()
-  }, [W, H, ready, showing, zoom])
+  }, [W, H, ready, showing, zoom, lib])
   const at = (e: { clientX: number; clientY: number }) => {
     const b = wrap.current!.getBoundingClientRect()
     return [(e.clientX - b.left - r.x) / r.w, (e.clientY - b.top - r.y) / r.h] as const
