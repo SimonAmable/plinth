@@ -276,11 +276,51 @@ export class Raster {
     d: { value: new THREE.Vector2() },
     th: { value: 0 },
     fl: { value: null as THREE.Texture | null },
+    aux: { value: null as THREE.Texture | null },
     gl: { value: 0 },
   }
+  /** 13-tap Jimenez downsample: eliminates box artifacts and isolates Screen glow strictly to hero screens via aux.w. */
   private bl = fsq(
-    'varying vec2 vUv; uniform sampler2D t,fl; uniform vec2 d; uniform float th,gl; void main(){ vec3 s=vec3(0.0); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec4 q=texture2D(t,vUv+vec2(x,y)*d); vec3 c=min(q.rgb,vec3(30.0)); if(th>0.0) c=c*smoothstep(th,th*2.5,max(c.r,max(c.g,c.b)))+texture2D(fl,vUv+vec2(x,y)*d).rgb*gl; s+=c*float((2-abs(x))*(2-abs(y)))/16.0; } gl_FragColor=vec4(s,1.0); }',
+    `varying vec2 vUv; uniform sampler2D t,fl,aux; uniform vec2 d; uniform float th,gl;
+    vec3 tap(vec2 uv){
+      uv=clamp(uv,vec2(0.001),vec2(0.999));
+      vec3 c=min(texture2D(t,uv).rgb,vec3(30.0));
+      if(th>0.0){
+        c=c*smoothstep(th,th*2.5,max(c.r,max(c.g,c.b)));
+        if(gl>0.0){
+          float hm=smoothstep(0.25,0.85,texture2D(aux,uv).w);
+          c+=texture2D(fl,uv).rgb*hm*gl;
+        }
+      }
+      return c;
+    }
+    void main(){
+      vec3 s=tap(vUv)*0.125;
+      s+=(tap(vUv+vec2(-1.0,-1.0)*d)+tap(vUv+vec2(1.0,-1.0)*d)+tap(vUv+vec2(-1.0,1.0)*d)+tap(vUv+vec2(1.0,1.0)*d))*0.125;
+      s+=(tap(vUv+vec2(-2.0,0.0)*d)+tap(vUv+vec2(2.0,0.0)*d)+tap(vUv+vec2(0.0,-2.0)*d)+tap(vUv+vec2(0.0,2.0)*d))*0.0625;
+      s+=(tap(vUv+vec2(-2.0,-2.0)*d)+tap(vUv+vec2(2.0,-2.0)*d)+tap(vUv+vec2(-2.0,2.0)*d)+tap(vUv+vec2(2.0,2.0)*d))*0.03125;
+      gl_FragColor=vec4(s,1.0);
+    }`,
     this.blU
+  )
+  private blUpU = {
+    t: { value: null as THREE.Texture | null },
+    d: { value: new THREE.Vector2() },
+    k: { value: 0.78 },
+  }
+  /** 9-tap 3x3 tent upsample with additive blending for smooth radial optical bloom with zero square block artifacts. */
+  private blUp = fsq(
+    `varying vec2 vUv; uniform sampler2D t; uniform vec2 d; uniform float k;
+    void main(){
+      vec3 s=vec3(0.0);
+      for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+        float w=float((2-abs(x))*(2-abs(y)))/16.0;
+        s+=texture2D(t,clamp(vUv+vec2(float(x),float(y))*d,vec2(0.001),vec2(0.999))).rgb*w;
+      }
+      gl_FragColor=vec4(s*k,1.0);
+    }`,
+    this.blUpU,
+    THREE.AdditiveBlending
   )
   private fU: Record<string, { value: any }> = {
     t: { value: null },
@@ -1218,13 +1258,16 @@ export class Raster {
       this.rt = new THREE.WebGLRenderTarget(W, H, { ...o, samples: this.rtSamples, count: 3 })
       this.sum = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false, count: 2 })
       this.post = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false, count: 2 })
+      const bloomOpts = {
+        type: this.rtFilter === THREE.LinearFilter ? this.rtType : THREE.UnsignedByteType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        generateMipmaps: false,
+        depthBuffer: false,
+      }
       this.bloom = Array.from(
         { length: 6 },
-        (_, i) =>
-          new THREE.WebGLRenderTarget(Math.max(1, W >> (i + 1)), Math.max(1, H >> (i + 1)), {
-            ...o,
-            depthBuffer: false,
-          })
+        (_, i) => new THREE.WebGLRenderTarget(Math.max(4, W >> (i + 1)), Math.max(4, H >> (i + 1)), bloomOpts)
       )
     }
     this.resU.value.set(W, H)
@@ -1332,7 +1375,8 @@ export class Raster {
       bloom = Math.max(G.bloom, glare > 0 ? 0.06 : 0)
     if (bloom > 0 || G.halation > 0 || streak > 0) {
       this.blU.fl.value = this.sum!.textures[1]
-      this.blU.gl.value = (glare / Math.max(bloom, 0.06)) * 1.2
+      this.blU.aux.value = this.rt!.textures[2]
+      this.blU.gl.value = (glare / Math.max(bloom, 0.06)) * 1.45
       const p = (s: THREE.Texture, w: number, h: number, d: THREE.WebGLRenderTarget, th: number) => {
         this.blU.t.value = s
         this.blU.d.value.set(1 / w, 1 / h)
@@ -1350,10 +1394,11 @@ export class Raster {
         )
       )
       for (let i = 5; i > 0; i--) {
-        this.addU.t.value = this.bloom[i].texture
-        this.addU.k.value = 1
+        this.blUpU.t.value = this.bloom[i].texture
+        this.blUpU.d.value.set(1.35 / this.bloom[i].width, 1.35 / this.bloom[i].height)
+        this.blUpU.k.value = 0.78
         gl.setRenderTarget(this.bloom[i - 1])
-        gl.render(this.add, quadCam)
+        gl.render(this.blUp, quadCam)
       }
     }
     const u = this.fU

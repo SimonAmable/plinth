@@ -157,7 +157,8 @@ struct O { @location(0) hdr: vec4f, @location(1) flat: vec4f };
   var hdr = Ld;
   if (U.fadeOn > 0.5) { let q = (uv - U.fade.xy) / max(U.fade.zw, vec2f(0.01)); let f = smoothstep(1.0, 1.0 + U.fadeSoft, length(q)); hdr *= 1.0 - f; flat = mix(flat, bg, f); }
   // screens and backdrops stay display-referred in their own layer, so no tone curve or bloom ever touches their colours
-  o.hdr = vec4f(hdr, 0.0); o.flat = vec4f(flat, 1.0); return o;
+  // store hero-screen mask in flat.a so Screen glow only emits from real device screens, never the backdrop
+  o.hdr = vec4f(hdr, 0.0); o.flat = vec4f(flat, clamp(1.0 - open - cc, 0.0, 1.0)); return o;
 }`
 
 export const bloomWGSL =
@@ -166,7 +167,7 @@ export const bloomWGSL =
 @group(0) @binding(0) var src: texture_2d<f32>; @group(0) @binding(1) var smp: sampler; @group(0) @binding(2) var<uniform> P: vec4f; @group(0) @binding(3) var fla: texture_2d<f32>;
 @fragment fn down(v: V) -> @location(0) vec4f { let d = 1.0 / vec2f(textureDimensions(src)); var s = vec4f(0.0);
   let o = array<vec3f, 13>(vec3f(0,0,.125), vec3f(-1,-1,.125), vec3f(1,-1,.125), vec3f(-1,1,.125), vec3f(1,1,.125), vec3f(-2,-2,.03125), vec3f(0,-2,.0625), vec3f(2,-2,.03125), vec3f(-2,0,.0625), vec3f(2,0,.0625), vec3f(-2,2,.03125), vec3f(0,2,.0625), vec3f(2,2,.03125));
-  for (var i = 0; i < 13; i++) { let c = textureSampleLevel(src, smp, v.uv + o[i].xy * d, 0.0); var k = c.rgb; if (P.x > 0.0) { if (P.w > 0.5) { k *= mix(1.0, min(1.0, 1.0 / max(max(k.r, max(k.g, k.b)), 1e-6)), c.a); } k = min(k, vec3f(P.y)); let l = max(k.r, max(k.g, k.b)); k *= smoothstep(P.z, P.z * 2.5, l); k += textureSampleLevel(fla, smp, v.uv + o[i].xy * d, 0.0).rgb * (P.x - 1.0); } s += vec4f(k, 1.0) * o[i].z; } return s; }
+  for (var i = 0; i < 13; i++) { let c = textureSampleLevel(src, smp, v.uv + o[i].xy * d, 0.0); var k = c.rgb; if (P.x > 0.0) { if (P.w > 0.5) { k *= mix(1.0, min(1.0, 1.0 / max(max(k.r, max(k.g, k.b)), 1e-6)), c.a); } k = min(k, vec3f(P.y)); let l = max(k.r, max(k.g, k.b)); k *= smoothstep(P.z, P.z * 2.5, l); let fv = textureSampleLevel(fla, smp, v.uv + o[i].xy * d, 0.0); k += fv.rgb * fv.a * (P.x - 1.0); } s += vec4f(k, 1.0) * o[i].z; } return s; }
 @fragment fn up(v: V) -> @location(0) vec4f { let d = P.w / vec2f(textureDimensions(src)); var s = vec3f(0.0);
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let w = f32((2 - abs(x)) * (2 - abs(y))) / 16.0; s += textureSampleLevel(src, smp, v.uv + vec2f(f32(x), f32(y)) * d, 0.0).rgb * w; } } return vec4f(s, 1.0); }`
 
