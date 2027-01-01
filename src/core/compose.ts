@@ -518,7 +518,23 @@ export function compose(base: Doc, d: Doc, slots: Map<string, number>, opts: { t
       transparent: opts.transparent || b.kind === 'none',
       fade:
         b.fade > 0
-          ? { x: 0.5, y: 0.5 - b.fade * 0.12, rx: 0.95 - b.fade * 0.55, ry: 0.95 - b.fade * 0.6, soft: 0.8 }
+          ? (() => {
+              let color: V3 | undefined
+              if (d.set.kind !== 'none') {
+                const sc = srgb(d.set.color),
+                  lum = sc[0] * 0.2126 + sc[1] * 0.7152 + sc[2] * 0.0722,
+                  k = lum < 0.16 ? 0.06 : lum < 0.4 ? 0.35 : 0.88
+                color = [sc[0] * k, sc[1] * k, sc[2] * k]
+              }
+              return {
+                x: 0.5,
+                y: 0.5,
+                rx: 0.92 - b.fade * 0.42,
+                ry: 0.92 - b.fade * 0.42,
+                soft: 0.75,
+                color,
+              }
+            })()
           : null,
     }
   if (bg.kind === 'radial') bg.center = [0.5, 0.5]

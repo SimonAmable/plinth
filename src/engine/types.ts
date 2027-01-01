@@ -122,7 +122,7 @@ export interface Backdrop {
   shadow: number
   shadowTint?: V3
   transparent?: boolean
-  fade?: { x: number; y: number; rx: number; ry: number; soft: number } | null
+  fade?: { x: number; y: number; rx: number; ry: number; soft: number; color?: V3 } | null
 }
 export const TONES = ['neutral', 'film', 'soft', 'linear'] as const
 export interface Grade {

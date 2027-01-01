@@ -857,6 +857,7 @@ export class PathTracer {
     const fd = bg.fade
     f.set(fd ? [fd.x, fd.y, fd.rx, fd.ry, fd.soft, 1] : [0, 0, 1, 1, 0, 0], 36)
     f.set([bg.gain ?? 1, 0], 42)
+    f.set(fd?.color ? [...fd.color, 1] : [0, 0, 0, 0], 44)
     this.dev.queue.writeBuffer(this.compU, 0, f as any)
     const c = crop ?? { x: 0, y: 0, w: this.size.w, h: this.size.h },
       e = this.dev.createCommandEncoder(),
@@ -938,15 +939,18 @@ export class PathTracer {
     }
     const glare = g.glare ?? 0,
       streak = g.streak ?? 0,
-      bloom = Math.max(g.bloom, glare > 0 ? 0.06 : 0)
-    if (bloom > 0 || g.halation > 0 || streak > 0) {
+      bloom = g.bloom ?? 0,
+      hasBloom = bloom > 0.001 || glare > 0.001 || g.halation > 0.001 || streak > 0.001
+    if (hasBloom) {
+      const bw = bloom * 0.55 + g.halation * 0.35 + streak * 0.4,
+        gl = glare * 0.45
       for (let i = 0; i < N; i++)
         pass(
           this.downPipe,
           i ? this.bloomT[i - 1] : this.hdr!,
           this.bloomT[i],
           i,
-          i ? [0, 0, 0, 0] : [1 + (glare / Math.max(bloom, 0.06)) * 0.5, 30, g.bloomThreshold, transparent ? 0 : 1],
+          i ? [0, 0, 0, 0] : [bw, 30, Math.min(g.bloomThreshold || 0.45, 0.55), gl],
           'clear'
         )
       for (let i = N - 1; i > 0; i--) pass(this.upPipe, this.bloomT[i], this.bloomT[i - 1], N + i, [0, 0, 0, 1], 'load')
@@ -958,7 +962,7 @@ export class PathTracer {
     f.set(
       [
         transparent ? 1 : 0,
-        bloom * 0.12,
+        bloom > 0.001 || glare > 0.001 ? 0.24 : 0,
         g.vignette,
         g.grain,
         g.aberration,
@@ -967,7 +971,7 @@ export class PathTracer {
         g.contrast,
         g.saturation,
         seed % 1000,
-        g.halation * 0.12,
+        g.halation * 0.28,
         g.lift,
         streak,
       ],

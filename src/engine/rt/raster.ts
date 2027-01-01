@@ -164,7 +164,7 @@ export class Raster {
     depthTest: true,
     depthWrite: true,
     vertexShader: `varying vec3 vWn; varying float vVz; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vVz=max(0.05,-mv.z); vWn=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `varying vec3 vWn; varying float vVz; void main(){ gl_FragColor=vec4(normalize(vWn),vVz); }`,
+    fragmentShader: `varying vec3 vWn; varying float vVz; void main(){ gl_FragColor=vec4(normalize(vWn)*0.5+0.5,clamp(vVz/250.0,0.0,1.0)); }`,
   })
   private transBlitU = {
     t: { value: null as THREE.Texture | null },
@@ -277,22 +277,28 @@ export class Raster {
     th: { value: 0 },
     fl: { value: null as THREE.Texture | null },
     aux: { value: null as THREE.Texture | null },
+    bw: { value: 0 },
     gl: { value: 0 },
   }
-  /** 13-tap Jimenez downsample: eliminates box artifacts and isolates Screen glow strictly to hero screens via aux.w. */
+  /** 13-tap Jimenez downsample: smooth radial energy, 8-bit safe, isolates Screen glow strictly to hero screens via aux.w. */
   private bl = fsq(
-    `varying vec2 vUv; uniform sampler2D t,fl,aux; uniform vec2 d; uniform float th,gl;
+    `varying vec2 vUv; uniform sampler2D t,fl,aux; uniform vec2 d; uniform float th,bw,gl;
     vec3 tap(vec2 uv){
       uv=clamp(uv,vec2(0.001),vec2(0.999));
       vec3 c=min(texture2D(t,uv).rgb,vec3(30.0));
+      vec3 outc=c;
       if(th>0.0){
-        c=c*smoothstep(th,th*2.5,max(c.r,max(c.g,c.b)));
-        if(gl>0.0){
-          float hm=smoothstep(0.25,0.85,texture2D(aux,uv).w);
-          c+=texture2D(fl,uv).rgb*hm*gl;
-        }
+        float cl=max(c.r,max(c.g,c.b));
+        vec3 sp=c*smoothstep(th,th*2.4,cl)*bw;
+        float hm=smoothstep(0.25,0.85,texture2D(aux,uv).w);
+        vec3 fv=texture2D(fl,uv).rgb*hm;
+        float flL=max(fv.r,max(fv.g,fv.b));
+        // Bloom catches bright UI highlights on hero screens; Screen glow bleeds full screen colour smoothly outward.
+        sp+=fv*smoothstep(0.66,1.08,flL)*bw*0.42;
+        vec3 sg=fv*gl;
+        outc=sp+sg;
       }
-      return c;
+      return outc;
     }
     void main(){
       vec3 s=tap(vUv)*0.125;
@@ -306,7 +312,7 @@ export class Raster {
   private blUpU = {
     t: { value: null as THREE.Texture | null },
     d: { value: new THREE.Vector2() },
-    k: { value: 0.78 },
+    k: { value: 0.76 },
   }
   /** 9-tap 3x3 tent upsample with additive blending for smooth radial optical bloom with zero square block artifacts. */
   private blUp = fsq(
@@ -326,8 +332,11 @@ export class Raster {
     t: { value: null },
     f: { value: null },
     b: { value: null },
+    b2: { value: null },
+    bg: { value: null },
     tone: this.toneU,
-    bloom: { value: 0 },
+    hasBloom: { value: 0 },
+    bloomMix: { value: 0 },
     halo: { value: 0 },
     vig: { value: 0 },
     asp: { value: 1 },
@@ -344,10 +353,14 @@ export class Raster {
     aux: { value: null },
     beh: { value: null },
     hasBeh: { value: 0 },
+    fade: { value: new THREE.Vector4(0.5, 0.5, 1, 1) },
+    fadeCol: { value: new THREE.Vector4(0, 0, 0, 0) },
+    fadeSoft: { value: 0.8 },
+    fadeOn: { value: 0 },
   }
   private fin = fsq(
-    `varying vec2 vUv; uniform sampler2D t,b,f,aux,beh; uniform int tone; uniform float bloom,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak,hasBeh; uniform vec2 tt; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } vec3 g=texture2D(b,vUv).rgb; c+=g*bloom+g*vec3(1.0,0.28,0.08)*halo; if(streak>0.0){ vec3 k=vec3(0.0); for(int i=-14;i<=14;i++){ float x=float(i)/14.0; k+=texture2D(b,vUv+vec2(x*abs(x)*0.42,0.0)).rgb*exp(-abs(x)*3.6); } vec3 e=max(k-vec3(0.25),0.0); c+=vec3(dot(e,vec3(0.3,0.5,0.2)))*vec3(0.42,0.68,1.0)*streak*0.012+e*streak*0.005; } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,vUv).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0) o+=(h1(gl_FragCoord.xy+seed)+h1(gl_FragCoord.xy+seed+17.3)-1.0)*grain*0.09; o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
+    `varying vec2 vUv; uniform sampler2D t,b,b2,f,bg,aux,beh; uniform int tone; uniform float hasBloom,bloomMix,halo,vig,asp,sat,con,lift,grain,seed,ca,tr,streak,hasBeh,fadeSoft,fadeOn; uniform vec2 tt; uniform vec4 fade,fadeCol; ${TONE} float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*0.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  void main(){ vec2 q=vUv-0.5; float r2=dot(q*vec2(asp,1.0),q*vec2(asp,1.0)); vec4 c0=texture2D(t,vUv); vec3 c=c0.rgb,fl=texture2D(f,vUv).rgb; if(ca>0.0){ vec2 k=q*r2*ca*0.02; c.r=texture2D(t,vUv-k).r; c.b=texture2D(t,vUv+k).b; fl.r=texture2D(f,vUv-k).r; fl.b=texture2D(f,vUv+k).b; } if(fadeOn>0.5){ vec2 fq=(vUv-fade.xy)/max(fade.zw,vec2(0.01)); float ff=smoothstep(1.0,1.0+fadeSoft,length(fq)); vec3 fc=fadeCol.w>0.5?fadeCol.rgb:texture2D(bg,vUv).rgb; c*=1.0-ff; fl=mix(fl,fc,ff); } if(hasBloom>0.5){ vec3 g=texture2D(b,vUv).rgb; c+=g*bloomMix+g*vec3(1.0,0.22,0.04)*halo*0.95; if(streak>0.0){ vec3 sk=vec3(0.0); for(int i=-12;i<=12;i++){ float x=float(i)/12.0; sk+=texture2D(b2,clamp(vUv+vec2(x*0.36,0.0),vec2(0.001),vec2(0.999))).rgb*exp(-abs(x)*3.2); } sk/=6.5; c+=vec3(dot(sk,vec3(0.28,0.52,0.20)))*vec3(0.32,0.68,1.0)*streak*0.36+sk*vec3(0.55,0.82,1.0)*streak*0.16; } } if(vig>0.0){ float vg=mix(1.0,pow(1.0/(1.0+r2*1.6),2.0),vig); c*=vg; fl*=vg; } vec3 wb=vec3(1.0+tt.x*0.16,1.0+tt.y*0.06,1.0-tt.x*0.18); vec3 o=min(toneF(c*wb,tone)+fl*wb,1.0); float l=dot(o,vec3(0.2126,0.7152,0.0722)); o=clamp(mix(vec3(l),o,sat),0.0,1.0); o=mix(o*12.92,1.055*pow(max(o,1e-9),vec3(1.0/2.4))-0.055,step(0.0031308,o)); o=mix(o,o*o*(3.0-2.0*o),con); o=mix(vec3(lift),vec3(1.0),o); if(hasBeh>0.5){ vec4 bh=texture2D(beh,vUv); float hm=clamp(texture2D(aux,vUv).w,0.0,1.0); o=mix(o,bh.rgb,bh.a*(1.0-hm)); } if(grain>0.0) o+=(h1(gl_FragCoord.xy+seed)+h1(gl_FragCoord.xy+seed+17.3)-1.0)*grain*0.09; o+=(h1(gl_FragCoord.xy+seed*7.1)-0.5)/255.0; float a=mix(1.0,c0.a,tr); gl_FragColor=vec4(clamp(o,0.0,1.0)*a,a); }`,
     this.fU
   )
   private behTex: THREE.CanvasTexture | null = null
@@ -668,10 +681,16 @@ export class Raster {
             vec3 N=normalize(vWn); if(!gl_FrontFacing) N=-N;
             vec3 V=normalize(cameraPosition-vWp);
             float nv=max(dot(N,V),0.001);
+            // Screen-space normal curvature roughness broadening kills sub-pixel sparkle dots on curved glass bevels
+            float nVar=clamp(length(fwidth(N)),0.0,1.0);
+            float effRough=clamp(max(p_rough,nVar*0.58),0.03,0.96);
+            float frostAmt=smoothstep(0.05,0.68,p_rough);
             vec2 uv=gl_FragCoord.xy/p_res;
             vec4 bk=texture2D(p_gback,uv);
-            vec3 bN=length(bk.xyz)>0.1?normalize(bk.xyz):-N;
-            float thick=bk.w>vVz+0.02?clamp(bk.w-vVz,0.12,24.0):1.8;
+            float bkZ=bk.w*250.0;
+            bool hasBk=bk.w>0.002;
+            vec3 bN=hasBk?normalize(bk.xyz*2.0-1.0):-N;
+            float thick=hasBk&&bkZ>vVz+0.02?clamp(bkZ-vVz,0.12,24.0):1.8;
             // Snell refraction at entry
             float eta=1.0/p_ior;
             vec3 tDir=refract(-V,N,eta);
@@ -682,34 +701,49 @@ export class Raster {
             vec2 rUv=clamp(exitClip.xy/max(exitClip.w,1e-4)*0.5+0.5,vec2(0.002),vec2(0.998));
             vec3 exitDir=refract(tDir,-bN,p_ior);
             float cosExit=dot(tDir,-bN);
-            // Critical angle check: steep internal rays undergo TIR, creating deep crystal edge bands
             float crit=sqrt(max(0.0,1.0-1.0/(p_ior*p_ior)));
-            float tir=1.0-smoothstep(crit*0.72,crit*1.18,max(0.0,-cosExit));
-            if(length(exitDir)<0.001) tir=1.0;
-            // Screen-space refraction with subtle dispersion and frosted mip LOD
-            float lod=clamp(p_rough*p_rough*5.5,0.0,5.0);
-            vec2 disp=(rUv-uv)*0.16;
+            float tir=(1.0-smoothstep(crit*0.72,crit*1.18,max(0.0,-cosExit)))*(1.0-frostAmt*0.65);
+            if(length(exitDir)<0.001) tir=1.0-frostAmt*0.65;
+            // Screen-space refraction with subtle dispersion + silky frosted mip blur
+            float lod=clamp(pow(p_rough,1.15)*6.8,0.0,6.0);
+            vec2 disp=(rUv-uv)*(0.14*(1.0-frostAmt*0.8));
             vec3 refrBg=vec3(
               textureLod(p_trans,clamp(rUv+disp,vec2(0.002),vec2(0.998)),lod).r,
               textureLod(p_trans,rUv,lod).g,
               textureLod(p_trans,clamp(rUv-disp,vec2(0.002),vec2(0.998)),lod).b
             );
-            // Internal reflection color (rich jewel-like internal bounce + softbox glint)
+            if(frostAmt>0.02){
+              vec2 fr=vec2(1.0/p_res.x,1.0/p_res.y)*(2.5+frostAmt*12.0);
+              vec3 b4=(
+                textureLod(p_trans,clamp(rUv+vec2(fr.x,fr.y),vec2(0.002),vec2(0.998)),lod).rgb+
+                textureLod(p_trans,clamp(rUv+vec2(-fr.x,fr.y),vec2(0.002),vec2(0.998)),lod).rgb+
+                textureLod(p_trans,clamp(rUv+vec2(fr.x,-fr.y),vec2(0.002),vec2(0.998)),lod).rgb+
+                textureLod(p_trans,clamp(rUv+vec2(-fr.x,-fr.y),vec2(0.002),vec2(0.998)),lod).rgb
+              )*0.25;
+              refrBg=mix(refrBg,b4,frostAmt*0.85);
+            }
+            // Internal reflection + frosted subsurface scattering so frosted glass reads luminously even in dark studios
             vec3 tirDir=reflect(tDir,-bN);
-            vec3 tirEnv=sampleEnv(tirDir,lod+0.4)*1.05;
-            vec3 attenPass=exp(-p_abs*thick*0.85)*p_base;
-            vec3 attenTir=exp(-p_abs*(thick*1.95+1.4))*p_base;
-            vec3 body=mix(refrBg*attenPass,tirEnv*attenTir,tir*0.82);
-            // Grazing bevel absorption & bright caustic rim
-            float edgePath=pow(1.0-nv,2.2);
-            body*=mix(vec3(1.0),exp(-p_abs*2.1),edgePath*0.65);
-            // Front-face Fresnel reflection + sharp studio softbox speculars
+            vec3 tirEnv=min(sampleEnv(tirDir,clamp(lod+0.8+nVar*2.2,0.0,6.0))*0.95,vec3(3.0));
+            vec3 attenPass=exp(-p_abs*thick*0.82)*p_base;
+            vec3 attenTir=exp(-p_abs*(thick*1.85+1.2))*p_base;
+            vec3 body=mix(refrBg*attenPass,tirEnv*attenTir,tir*0.78);
+            if(frostAmt>0.01){
+              vec3 frostDiff=min(sampleEnv(N,4.5)*0.55+sampleEnv(reflect(-V,N),4.0)*0.45,vec3(2.4))*attenPass;
+              body=mix(body,mix(refrBg*attenPass,frostDiff,0.62),frostAmt*0.82);
+            }
+            // Grazing bevel absorption & subtle luminous rim
+            float edgePath=pow(1.0-nv,2.4);
+            body*=mix(vec3(1.0),exp(-p_abs*1.8),edgePath*0.55);
+            // Front-face Fresnel reflection + curvature-AA studio speculars
             float f0=pow((p_ior-1.0)/(p_ior+1.0),2.0);
-            float fres=f0+(1.0-f0)*pow(1.0-nv,4.5);
-            vec3 refl=sampleEnv(reflect(-V,N),p_rough*3.5)*1.15;
-            vec3 spec=areaSpec(vWp,N,V,max(0.025,p_rough),vec3(f0+0.04))*p_expo*1.35;
-            // Internal highlight glint from back face
-            vec3 backGlint=areaSpec(exitW,-bN,V,max(0.035,p_rough*1.1),vec3(f0+0.04))*attenPass*0.95*(1.0-tir*0.35);
+            float fres=(f0+(1.0-f0)*pow(1.0-nv,4.5))*(1.0-nVar*0.35);
+            float envLod=clamp(max(effRough*4.8,nVar*3.2),0.0,6.0);
+            vec3 refl=min(sampleEnv(reflect(-V,N),envLod)*(1.05-frostAmt*0.38),vec3(3.0));
+            float sr=max(0.09,effRough);
+            vec3 spec=min(areaSpec(vWp,N,V,sr,vec3(f0+0.04))*p_expo*(1.05-frostAmt*0.48),vec3(2.4));
+            float edgeSafe=smoothstep(0.14,0.42,nv)*(1.0-nVar*0.65);
+            vec3 backGlint=min(areaSpec(exitW,-bN,V,max(0.11,effRough*1.2),vec3(f0+0.04))*attenPass*0.75*(1.0-tir*0.35),vec3(2.0))*edgeSafe*(1.0-frostAmt*0.75);
             vec3 col=mix(body,refl,fres)+spec+backGlint;
             vec2 vel=(vNext.xy/max(abs(vNext.w),1e-4)-vCurr.xy/max(abs(vCurr.w),1e-4))*0.5;
             gl_FragColor=vec4(col,1.0);
@@ -1179,22 +1213,23 @@ export class Raster {
     gl.clear()
     gl.render(this.scene, this.cam)
     gl.shadowMap.autoUpdate = false
-    // Blit opaque HDR + backdrop into mipmapped refraction texture
+    // Blit opaque HDR + backdrop into mipmapped refraction texture (always linear mipmapped so Frost works on mobile!)
     if (!this.transRT || this.transRT.width !== W || this.transRT.height !== H) {
       this.transRT?.dispose()
-      const useMip = this.rtFilter === THREE.LinearFilter
+      const tType = this.rtFilter === THREE.LinearFilter ? this.rtType : THREE.UnsignedByteType
       this.transRT = new THREE.WebGLRenderTarget(W, H, {
-        type: this.rtType,
-        minFilter: useMip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter,
-        magFilter: this.rtFilter,
-        generateMipmaps: useMip,
+        type: tType,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter,
+        generateMipmaps: true,
         depthBuffer: false,
       })
     }
     if (!this.glassBackRT || this.glassBackRT.width !== W || this.glassBackRT.height !== H) {
       this.glassBackRT?.dispose()
+      const gbType = this.rtFilter === THREE.LinearFilter ? this.rtType : THREE.UnsignedByteType
       this.glassBackRT = new THREE.WebGLRenderTarget(W, H, {
-        type: this.rtType,
+        type: gbType,
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
         generateMipmaps: false,
@@ -1205,9 +1240,10 @@ export class Raster {
     this.transBlitU.f.value = this.rt!.textures[1]
     gl.setRenderTarget(this.transRT)
     gl.render(this.transBlit, quadCam)
-    // Pass 2: back-face normal + depth of glass objects for true volumetric thickness & TIR
+    // Pass 2: back-face normal + depth of ONLY glass material slots for exact thickness & TIR
     const savedVis: [THREE.Object3D, boolean][] = []
     const savedMat: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []
+    const nonGlassState: [THREE.Material, boolean, boolean][] = []
     const gSet = new Set<THREE.Object3D>(gm)
     for (const c of this.scene.children) {
       if (!gSet.has(c) && c.visible && !(c as any).isLight) {
@@ -1217,13 +1253,23 @@ export class Raster {
     }
     for (const m of gm) {
       savedMat.push([m, m.material])
-      m.material = this.glassBackMat
+      if (Array.isArray(m.material)) {
+        m.material = m.material.map(q => {
+          if ((q as any).userData?.glass) return this.glassBackMat
+          nonGlassState.push([q, q.colorWrite, q.depthWrite])
+          q.colorWrite = false
+          q.depthWrite = false
+          return q
+        })
+      } else {
+        m.material = this.glassBackMat
+      }
     }
     gl.setRenderTarget(this.glassBackRT)
     gl.setClearColor(0, 0)
     gl.clear()
     gl.render(this.scene, this.cam)
-    // Pass 3: front-face physical crystal glass into this.rt (preserving opaque color & depth!)
+    // Pass 3: front-face physical crystal/frosted glass into this.rt (non-glass slots stay muted so screens/thinGlass never double-draw!)
     for (const [m, mat] of savedMat) {
       m.material = mat
       const ms = Array.isArray(mat) ? mat : [mat]
@@ -1238,6 +1284,10 @@ export class Raster {
     this.gbackU.value = this.glassBackRT.texture
     gl.setRenderTarget(this.rt!)
     gl.render(this.scene, this.cam)
+    for (const [q, cw, dw] of nonGlassState) {
+      q.colorWrite = cw
+      q.depthWrite = dw
+    }
     for (const [c, v] of savedVis) c.visible = v
   }
   /** Render `n` sub-frames. `at(i)` supplies the scene for a moment inside the shutter when motion blur is on. */
@@ -1304,8 +1354,8 @@ export class Raster {
       this.shadowSig = shSig
       this.mirror(f, W, H, -1)
       this.renderPass(W, H)
-      const doMb = !!fEnd,
-        doDof = f.cam.aperture > 1e-5
+      const doMb = !!fEnd && this.rtType === THREE.HalfFloatType,
+        doDof = f.cam.aperture > 1e-5 && this.rtType === THREE.HalfFloatType
       let srcT = this.rt!.textures[0],
         srcF = this.rt!.textures[1]
       const auxT = this.rt!.textures[2]
@@ -1372,16 +1422,19 @@ export class Raster {
     const G = f.bg.transparent ? { ...f.grade, bloom: 0, halation: 0, glare: 0, streak: 0 } : f.grade,
       glare = G.glare ?? 0,
       streak = G.streak ?? 0,
-      bloom = Math.max(G.bloom, glare > 0 ? 0.06 : 0)
-    if (bloom > 0 || G.halation > 0 || streak > 0) {
+      bloom = G.bloom ?? 0,
+      hasBloom = bloom > 0.001 || glare > 0.001 || G.halation > 0.001 || streak > 0.001
+    if (hasBloom) {
       this.blU.fl.value = this.sum!.textures[1]
       this.blU.aux.value = this.rt!.textures[2]
-      this.blU.gl.value = (glare / Math.max(bloom, 0.06)) * 1.45
+      this.blU.bw.value = bloom * 0.55 + G.halation * 0.35 + streak * 0.4
+      this.blU.gl.value = glare * 0.48
       const p = (s: THREE.Texture, w: number, h: number, d: THREE.WebGLRenderTarget, th: number) => {
         this.blU.t.value = s
         this.blU.d.value.set(1 / w, 1 / h)
         this.blU.th.value = th
         gl.setRenderTarget(d)
+        gl.clear()
         gl.render(this.bl, quadCam)
       }
       this.bloom.forEach((b, i) =>
@@ -1390,13 +1443,13 @@ export class Raster {
           i ? this.bloom[i - 1].width : W,
           i ? this.bloom[i - 1].height : H,
           b,
-          i ? 0 : 3.2
+          i ? 0 : 0.45
         )
       )
       for (let i = 5; i > 0; i--) {
         this.blUpU.t.value = this.bloom[i].texture
-        this.blUpU.d.value.set(1.35 / this.bloom[i].width, 1.35 / this.bloom[i].height)
-        this.blUpU.k.value = 0.78
+        this.blUpU.d.value.set(1.5 / this.bloom[i].width, 1.5 / this.bloom[i].height)
+        this.blUpU.k.value = 0.76
         gl.setRenderTarget(this.bloom[i - 1])
         gl.render(this.blUp, quadCam)
       }
@@ -1405,9 +1458,12 @@ export class Raster {
     u.t.value = this.sum!.textures[0]
     u.f.value = this.sum!.textures[1]
     u.b.value = this.bloom[0].texture
-    u.bloom.value = bloom * 0.05
+    u.b2.value = this.bloom[1].texture
+    u.bg.value = this.bgU.t.value
+    u.hasBloom.value = hasBloom ? 1 : 0
+    u.bloomMix.value = bloom > 0.001 || glare > 0.001 ? 0.68 : 0
     u.streak.value = streak
-    u.halo.value = G.halation * 0.12
+    u.halo.value = G.halation
     u.vig.value = G.vignette
     u.asp.value = W / H
     u.tt.value.set(G.temperature, G.tint)
@@ -1421,6 +1477,14 @@ export class Raster {
     u.aux.value = this.rt!.textures[2]
     u.beh.value = this.behOn ? this.behTex : null
     u.hasBeh.value = this.behOn && !f.bg.transparent ? 1 : 0
+    if (f.bg.fade && !f.bg.transparent) {
+      u.fade.value.set(f.bg.fade.x, 1 - f.bg.fade.y, f.bg.fade.rx, f.bg.fade.ry)
+      const fc = (f.bg.fade as any).color as V3 | undefined
+      if (fc) u.fadeCol.value.set(fc[0], fc[1], fc[2], 1)
+      else u.fadeCol.value.set(0, 0, 0, 0)
+      u.fadeSoft.value = f.bg.fade.soft
+      u.fadeOn.value = 1
+    } else u.fadeOn.value = 0
     gl.setRenderTarget(null)
     gl.clear()
     gl.render(this.fin, quadCam)
