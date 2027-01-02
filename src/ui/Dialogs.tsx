@@ -1,3 +1,4 @@
+import { Metal } from '../metal'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Check, Copy, FileCode, Play, Sparkles, Trash2, X } from 'lucide-react'
 import { toast as show, Toaster } from 'sonner'
@@ -599,10 +600,11 @@ export function Export() {
                 <div className="flex gap-1.5">
                   <Button
                     variant="default"
-                    className="go h-9 flex-1"
+                    className="go metal-button h-9 flex-1"
                     disabled={many && !rows.length}
                     onClick={() => void (many ? goSet() : go())}
                   >
+                    <Metal />
                     Export{' '}
                     {many
                       ? rows.length > 1

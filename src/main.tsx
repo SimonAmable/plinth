@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { useEffect } from 'react'
 import './fonts'
 import './ui/style.css'
+import { Metal } from './metal'
 import {
   app,
   addOverlay,
@@ -225,9 +226,10 @@ function Top() {
       </div>
       <Button
         variant="default"
-        className="go h-8 rounded-full px-3 shadow-[inset_0_-1px_0_rgb(0_0_0/.12),0_1px_3px_rgb(0_0_0/.4)] md:h-9 md:px-4"
+        className="go metal-button h-8 rounded-full px-3 shadow-[inset_0_-1px_0_rgb(0_0_0/.12),0_1px_3px_rgb(0_0_0/.4)] md:h-9 md:px-4"
         onClick={open('export')}
       >
+        <Metal />
         <Download />
         <span>
           Export<span className="hidden sm:inline"> {photo ? 'photo' : 'video'}</span>
